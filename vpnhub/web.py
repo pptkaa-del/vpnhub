@@ -365,3 +365,18 @@ def fmt_ago(ts):
 @app.template_filter("dtfull")
 def fmt_dtfull(ts):
     return time.strftime("%d.%m.%Y %H:%M:%S", time.localtime(ts)) if ts else ""
+
+
+@app.template_filter("ago_short")
+def fmt_ago_short(ts):
+    """unix time → «12 с», «1 мин», «3 ч», «2 дн»."""
+    if not ts:
+        return ""
+    d = max(0, int(time.time() - ts))
+    if d < 60:
+        return "%d с" % d
+    if d < 3600:
+        return "%d мин" % (d // 60)
+    if d < 86400:
+        return "%d ч" % (d // 3600)
+    return "%d дн" % (d // 86400)

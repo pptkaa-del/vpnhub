@@ -123,3 +123,4 @@ button:disabled { opacity: .7; cursor: wait; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .btn.small { padding: 3px 10px; font-size: 13px; white-space: nowrap; }
 .dlcell { width: 1%; }
+td.status { white-space: nowrap; }

@@ -46,9 +46,7 @@
 {%- endmacro %}
 {% macro status_cell(u, o) -%}
   {% set last = o.last if o else seen.get(u.name) %}
-  <td>{% if o %}<span class="on">● online</span>{% else %}<span class="muted">offline</span>{% endif %}
-    {% if last %}<br><small class="muted" title="{{ last|dtfull }}">{{ 'рукопожатие' if u.proto == 'wireguard' else 'активность' }} {{ last|ago }}</small>{% endif %}
-    {% if o and o.addr %}<br><small class="muted">{{ o.addr }}</small>{% endif %}</td>
+  <td class="status" title="{{ (("рукопожатие " if u.proto == "wireguard" else "активность ") ~ last|dtfull) if last }}">{% if o %}<span class="on">●</span> {{ o.addr or "online" }}{% else %}<span class="muted">offline</span>{% endif %}{% if last %} <span class="muted">· {{ last|ago_short }}</span>{% endif %}</td>
 {%- endmacro %}
 
 <section class="card">
