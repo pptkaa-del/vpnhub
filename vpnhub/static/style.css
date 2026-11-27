@@ -90,3 +90,5 @@ summary { cursor: pointer; color: var(--accent); }
 .scriptbox { position: relative; margin-top: 8px; }
 .scriptbox button.copy { position: absolute; top: 6px; right: 6px; font-size: 13px; padding: 4px 10px; }
 .scriptbox pre { max-height: 360px; overflow: auto; padding-top: 36px; }
+.btnrow { display: flex; flex-wrap: wrap; gap: 8px; }
+.models { margin: 10px 0 0; font-size: 14px; }

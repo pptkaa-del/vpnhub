@@ -50,21 +50,13 @@
 {% if u.kind == 'router' %}
 <section class="card">
   <h2>Настройка роутера</h2>
-  {% if u.proto in ('openvpn', 'wireguard') %}
-  <p><a class="btn primary" href="{{ url_for('cudy_guide', name=u.name) }}">Инструкция для Cudy</a>
-    {% if u.proto == 'wireguard' %}<span class="muted small">— с готовым скриптом для OpenWrt</span>{% endif %}</p>
-  {% endif %}
-  {% if u.proto == 'wireguard' %}
-  <p><b>Cudy (LT300 и др.):</b> VPN → WireGuard → Client (или «VPN Client», протокол WireGuard) → загрузите <code>{{ u.name }}.conf</code> или заполните поля из конфига. Отключите «весь трафик через VPN» / Default route, если есть такой переключатель.</p>
-  <p><b>OpenWrt / Teltonika RutOS:</b> Network → Interfaces → Add → WireGuard VPN, «Load configuration…» → вставьте конфиг; интерфейс в зону firewall с forwarding в lan.</p>
-  <p><b>MikroTik (RouterOS 7):</b> /interface wireguard add; peers с Endpoint, AllowedIPs как в конфиге, persistent-keepalive=25s.</p>
-  {% elif u.proto == 'openvpn' %}
-  <p><b>Cudy:</b> VPN → OpenVPN Client → загрузите <code>{{ u.name }}.ovpn</code>.</p>
-  <p><b>Teltonika RUT950:</b> Services → VPN → OpenVPN → Client: TUN, TLS, сертификаты из архива, HMAC tls-auth, key direction 1.</p>
-  {% else %}
-  <p><b>Cudy / Keenetic / MikroTik:</b> VPN-клиент {{ PROTOS[u.proto] }}: сервер <code>{{ s.endpoint }}</code>, логин и пароль выше{% if u.proto == 'l2tp' %}, IPsec PSK{% endif %}. Галочку «использовать как шлюз по умолчанию» снимите.</p>
-  {% endif %}
-  <p class="muted">На роутере разрешите трафик из VPN в LAN (firewall), а LAN-подсеть роутера должна быть уникальной — не 192.168.1.0/24. Подробно: docs/ROUTERS.md.</p>
+  <p class="muted small">Пошаговая инструкция с вашими данными — выберите модель роутера:</p>
+  <p class="btnrow">
+    {% for key, m in GUIDE_MODELS.items() if u.proto in m[1] %}
+      <a class="btn {{ 'primary' if u.model == key or (not u.model and loop.first) }}" href="{{ url_for('guide', name=u.name, model=key) }}">{{ m[0].split(' (')[0] }}</a>
+    {% endfor %}
+  </p>
+  <p class="muted">LAN-подсеть роутера должна быть уникальной, VPN — не шлюз по умолчанию, firewall роутера пропускает VPN → LAN. <a href="{{ url_for('guides') }}">Все инструкции</a></p>
 </section>
 {% endif %}
 

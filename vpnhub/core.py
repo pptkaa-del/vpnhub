@@ -458,6 +458,52 @@ def wg_openwrt_script(st, u):
     return "\n".join(lines) + "\n"
 
 
+def mikrotik_script(st, u):
+    """Скрипт RouterOS 7 для роутера-пользователя (WireGuard / L2TP / PPTP)."""
+    s = st["settings"]
+    routes = [n for n in all_vpn_nets(st) + router_lans(st, exclude=u["name"])]
+    if u["proto"] == "wireguard":
+        iface = "wg-vpnhub"
+        net = net_of(st, "wireguard")
+        routes = [n for n in routes if n != s["nets"]["wireguard"]]  # своя подсеть — connected
+        lines = [
+            "# vpnhub: WireGuard для %s — вставьте в Terminal (WinBox / SSH), RouterOS 7" % u["name"],
+            '/interface wireguard add name=%s private-key="%s" mtu=1380 comment=vpnhub' % (iface, u["wg_priv"]),
+            '/interface wireguard peers add interface=%s public-key="%s" preshared-key="%s" '
+            'endpoint-address=%s endpoint-port=%d allowed-address=%s persistent-keepalive=25s comment=vpnhub'
+            % (iface, s["wireguard"]["public_key"], u["wg_psk"], s["endpoint"], s["wireguard"]["port"],
+               ",".join(wg_allowed(st, u))),
+            "/ip address add address=%s/%d interface=%s comment=vpnhub" % (u["ip"], net.prefixlen, iface),
+        ]
+    elif u["proto"] in ("l2tp", "pptp"):
+        iface = "%s-vpnhub" % u["proto"]
+        if u["proto"] == "l2tp":
+            lines = [
+                "# vpnhub: L2TP/IPsec для %s — вставьте в Terminal (WinBox / SSH)" % u["name"],
+                '/interface l2tp-client add name=%s connect-to=%s user="%s" password="%s" use-ipsec=yes '
+                'ipsec-secret="%s" add-default-route=no allow=mschap2 disabled=no comment=vpnhub'
+                % (iface, s["endpoint"], u["name"], u["password"], s["l2tp"]["psk"]),
+            ]
+        else:
+            lines = [
+                "# vpnhub: PPTP для %s — вставьте в Terminal (WinBox / SSH)" % u["name"],
+                '/interface pptp-client add name=%s connect-to=%s user="%s" password="%s" '
+                'add-default-route=no allow=mschap2 disabled=no comment=vpnhub'
+                % (iface, s["endpoint"], u["name"], u["password"]),
+            ]
+    else:
+        return None
+    lines += ["/ip route add dst-address=%s gateway=%s comment=vpnhub" % (n, iface) for n in routes]
+    lines += [
+        "# firewall: разрешить доступ из VPN к роутеру и в LAN (правила ставятся первыми)",
+        "/ip firewall filter add chain=input in-interface=%s action=accept comment=vpnhub-in" % iface,
+        "/ip firewall filter add chain=forward in-interface=%s action=accept comment=vpnhub-fwd" % iface,
+        '/ip firewall filter move [find comment="vpnhub-in"] destination=0',
+        '/ip firewall filter move [find comment="vpnhub-fwd"] destination=0',
+    ]
+    return "\n".join(lines) + "\n"
+
+
 def wg_client_config(st, u):
     s = st["settings"]
     net = net_of(st, "wireguard")

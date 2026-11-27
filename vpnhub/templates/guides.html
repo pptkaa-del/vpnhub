@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Инструкции — vpnhub{% endblock %}
+{% block content %}
+<section class="card">
+  <h2>Как подключить роутер</h2>
+  <ol>
+    <li><b>Уникальная LAN-подсеть</b> на каждом роутере (например 192.168.60.0/24). Если менять адреса устройств нельзя, а у вас дома такая же сеть — создайте роутер в режиме «одно устройство» (/32).</li>
+    <li>Создайте роутер: <a href="{{ url_for('cudy_wizard') }}">мастер Cudy</a> или форма «Добавить» на <a href="{{ url_for('index') }}">главной</a> (тип «Роутер», укажите LAN-подсеть).</li>
+    <li>На странице роутера выберите модель — откроется инструкция с вашими данными и готовыми скриптами.</li>
+    <li>VPN на роутере <b>не должен быть шлюзом по умолчанию</b>, а firewall роутера должен пропускать трафик VPN → LAN.</li>
+  </ol>
+</section>
+
+<section class="card">
+  <h2>Какой протокол выбрать</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Роутер</th>{% for p in PROTOS %}<th>{{ PROTOS[p] }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for key, m in GUIDE_MODELS.items() %}
+      <tr><td>{{ m[0] }}</td>
+        {% for p in PROTOS %}<td>{% if p in m[1] %}{% if p == m[1][0] %}<b class="on">★ лучше</b>{% else %}✓{% endif %}{% else %}<span class="muted">—</span>{% endif %}{% if p not in s.enabled %} <small class="muted">(выкл. на сервере)</small>{% endif %}</td>{% endfor %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="muted small">Cudy со стоковой прошивкой — OpenVPN; с OpenWrt — WireGuard. PPTP — только для старых устройств: он небезопасен.</p>
+</section>
+
+{% set routers = st.users|selectattr('kind', 'equalto', 'router')|list %}
+<section class="card">
+  <h2>Ваши роутеры</h2>
+  {% if routers %}
+  <div class="tablewrap"><table>
+    {% for u in routers %}
+    <tr><td><a href="{{ url_for('user', name=u.name) }}">{{ u.name }}</a></td>
+      <td><span class="tag {{ u.proto }}">{{ PROTOS[u.proto] }}</span></td>
+      <td><code>{{ u.lan }}</code></td>
+      <td>{% for key, m in GUIDE_MODELS.items() if u.proto in m[1] %}<a href="{{ url_for('guide', name=u.name, model=key) }}">{{ m[0].split(' (')[0] }}</a>{{ ' · ' if not loop.last }}{% endfor %}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% else %}
+  <p class="muted">Роутеров пока нет.</p>
+  {% endif %}
+</section>
+{% endblock %}

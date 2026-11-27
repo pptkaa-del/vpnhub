@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% block title %}{{ model_title }}: {{ u.name }} — vpnhub{% endblock %}
+{% block content %}
+{% set single = u.lan.endswith('/32') %}
+{% set dev_ip = u.lan.split('/')[0] %}
+{% set target = dev_ip if single else lan_ip %}
+
+{% macro dl(kind, label, primary=true) -%}
+  <a class="btn {{ 'primary' if primary }}" href="{{ url_for('download', name=u.name, kind=kind) }}">{{ label }}</a>
+{%- endmacro %}
+
+{% macro creds() -%}
+  <dl class="kv">
+    <dt>Сервер</dt><dd><code>{{ s.endpoint }}</code></dd>
+    <dt>Логин</dt><dd><code>{{ u.name }}</code></dd>
+    <dt>Пароль</dt><dd><code>{{ u.password }}</code></dd>
+    {% if u.proto == 'l2tp' %}<dt>IPsec PSK</dt><dd><code>{{ s.l2tp.psk }}</code></dd>{% endif %}
+    <dt>Аутентификация</dt><dd>MS-CHAP v2{% if u.proto == 'pptp' %}, MPPE-128{% endif %}</dd>
+  </dl>
+{%- endmacro %}
+
+{% macro scriptbox() -%}
+  <div class="scriptbox">
+    <button type="button" class="copy" data-target="script">Копировать</button>
+    <pre id="script">{{ script }}</pre>
+  </div>
+{%- endmacro %}
+
+<p><a href="{{ url_for('user', name=u.name) }}">← {{ u.name }}</a> · <a href="{{ url_for('guides') }}">Все инструкции</a></p>
+
+<section class="card">
+  <h2>{{ model_title }}: {{ u.name }} <span class="tag {{ u.proto }}">{{ PROTOS[u.proto] }}</span>
+    {% if online %}<span class="on">● online</span>{% else %}<span class="muted small">ещё не подключён</span>{% endif %}</h2>
+  <dl class="kv">
+    <dt>Сервер</dt><dd><code>{{ s.endpoint }}</code></dd>
+    <dt>Доступ через VPN</dt><dd>{% if single %}только устройство <code>{{ dev_ip }}</code>{% else %}вся сеть <code>{{ u.lan }}</code>{% endif %}</dd>
+  </dl>
+  <p class="models">Другой роутер:
+    {% for key, m in GUIDE_MODELS.items() if u.proto in m[1] %}
+      {% if key == model %}<b>{{ m[0].split(' (')[0] }}</b>{% else %}<a href="{{ url_for('guide', name=u.name, model=key) }}">{{ m[0].split(' (')[0] }}</a>{% endif %}{{ ' · ' if not loop.last }}
+    {% endfor %}
+  </p>
+</section>
+
+<section class="card steps">
+  <h2>Шаг 1. LAN-подсеть роутера</h2>
+  {% if single %}
+    <p>IP роутера в LAN должен совпадать со <b>шлюзом</b>, указанным в настройках устройства <code>{{ dev_ip }}</code> (обычно <code>{{ dev_ip.rsplit('.', 1)[0] }}.1</code>), маска <code>255.255.255.0</code>. IP самого устройства не меняется.</p>
+  {% else %}
+    <p>Задайте роутеру IP <code>{{ lan_ip }}</code>, маска <code>{{ u.lan|netmask }}</code>:</p>
+  {% endif %}
+  <p class="muted">
+    {% if model == 'cudy' %}Стоковая прошивка: <b>Advanced Settings → LAN</b>; OpenWrt: <b>Network → Interfaces → lan → Edit</b>.
+    {% elif model == 'teltonika' %}<b>Network → LAN</b> (RutOS 7) или <b>Network → Interfaces → LAN → Edit</b>.
+    {% elif model == 'keenetic' %}<b>Мои сети и Wi-Fi → Домашняя сеть → Параметры IP</b>.
+    {% elif model == 'mikrotik' %}<b>IP → Addresses</b> (адрес на bridge) и <b>IP → Pool / DHCP Server → Networks</b>.
+    {% else %}<b>Network → Interfaces → lan → Edit</b> → IPv4 address.{% endif %}
+    После смены заходите на роутер по новому адресу.
+  </p>
+</section>
+
+<section class="card steps">
+  <h2>Шаг 2. VPN-подключение ({{ PROTOS[u.proto] }})</h2>
+
+{# ============================ CUDY ============================ #}
+{% if model == 'cudy' %}
+  {% if u.proto == 'openvpn' %}
+  <ol>
+    <li>Скачайте конфиг: {{ dl('ovpn', u.name ~ '.ovpn') }}</li>
+    <li><b>VPN → OpenVPN Client</b> (или VPN → VPN Client → OpenVPN): Enable — вкл., загрузите файл, Username / Password — <b>пусто</b>.</li>
+    <li>Если есть: «Default Gateway / Route all traffic» — <b>выкл.</b>, «NAT / Masquerade» — <b>выкл.</b>, «Allow LAN access / Remote access» — <b>вкл.</b></li>
+    <li><b>Save / Apply</b> → статус <b>Connected</b>.</li>
+  </ol>
+  <details><summary>Файл не принимается — сертификаты по отдельности</summary>
+    <p>{{ dl('bundle', u.name ~ '.tar.gz', false) }}</p>
+    <p>CA → <code>ca.crt</code>, Certificate → <code>{{ u.name }}.crt</code>, Key → <code>{{ u.name }}.key</code>, TLS Auth → <code>ta.key</code>, key direction <b>1</b>, {{ s.openvpn.proto|upper }} {{ s.openvpn.port }}, AES-256-CBC, без сжатия.</p>
+  </details>
+  {% elif u.proto == 'wireguard' %}
+  <p>Стоковая прошивка с WireGuard: <b>VPN → WireGuard</b> → импорт {{ dl('conf', u.name ~ '.conf', false) }}, «Default route / Global» — <b>выкл.</b></p>
+  <p><b>OpenWrt на Cudy</b> — подключитесь по SSH (<code>ssh root@192.168.1.1</code>) и вставьте скрипт:</p>
+  {{ scriptbox() }}
+  <p class="muted small">SSH оборвётся при смене LAN-адреса — это нормально. Проверка на роутере: <code>wg show</code> → <code>latest handshake</code>.</p>
+  {% else %}
+  <p><b>VPN → VPN Client</b> → Protocol: {{ 'L2TP, IPsec — вкл.' if u.proto == 'l2tp' else 'PPTP' }}. «Default route» — <b>выкл.</b></p>
+  {{ creds() }}
+  <p class="muted small">Если {{ PROTOS[u.proto] }} есть только в разделе Internet/WAN (как способ выхода в интернет) — он не подойдёт: интернет по 4G пропадёт.</p>
+  {% endif %}
+
+{# ========================== TELTONIKA ========================= #}
+{% elif model == 'teltonika' %}
+  {% if u.proto == 'openvpn' %}
+  <ol>
+    <li><b>Services → VPN → OpenVPN</b> → New configuration: имя <code>vpnhub</code>, Role <b>Client</b> → Add → Edit.</li>
+    <li>Новые прошивки: включите <b>Enable external services / Upload OpenVPN config</b> и загрузите {{ dl('ovpn', u.name ~ '.ovpn') }}</li>
+    <li>Иначе вручную, файлы из {{ dl('bundle', u.name ~ '.tar.gz', false) }}:
+      <div class="tablewrap"><table>
+        <tr><td>TUN/TAP</td><td>TUN</td></tr>
+        <tr><td>Protocol / Port</td><td>{{ s.openvpn.proto|upper }} / {{ s.openvpn.port }}</td></tr>
+        <tr><td>LZO</td><td>None</td></tr>
+        <tr><td>Encryption</td><td>AES-256-CBC</td></tr>
+        <tr><td>Authentication</td><td>TLS</td></tr>
+        <tr><td>Remote host</td><td><code>{{ s.endpoint }}</code></td></tr>
+        <tr><td>Keep alive</td><td><code>10 60</code></td></tr>
+        <tr><td>HMAC authentication</td><td>tls-auth, ключ <code>ta.key</code>, key direction <b>1</b></td></tr>
+        <tr><td>Certificate authority</td><td><code>ca.crt</code></td></tr>
+        <tr><td>Client certificate / key</td><td><code>{{ u.name }}.crt</code> / <code>{{ u.name }}.key</code></td></tr>
+      </table></div></li>
+    <li><b>Save &amp; Apply</b> → статус Connected.</li>
+  </ol>
+  {% elif u.proto == 'wireguard' %}
+  <ol>
+    <li>Скачайте {{ dl('conf', u.name ~ '.conf') }} — значения ниже берите из него.</li>
+    <li><b>Services → VPN → WireGuard</b> → Add instance <code>vpnhub</code>: Private key, IP addresses = <code>{{ u.ip }}/{{ s.nets.wireguard.split('/')[1] }}</code>, MTU 1380.</li>
+    <li>Peers → Add: Public key сервера, Preshared key, Endpoint host <code>{{ s.endpoint }}</code>, port <code>{{ s.wireguard.port }}</code>, Allowed IPs из конфига, <b>Route allowed IPs</b> — вкл., Persistent keepalive <b>25</b>.</li>
+    <li>Save &amp; Apply.</li>
+  </ol>
+  {% else %}
+  <p><b>Services → VPN → {{ 'L2TP' if u.proto == 'l2tp' else 'PPTP' }}</b> → Role <b>Client</b>; «Default route» — <b>выкл.</b>{% if u.proto == 'l2tp' %} Для шифрования добавьте <b>IPsec</b> (Services → VPN → IPsec, transport mode, PSK) — на RutOS проще OpenVPN или WireGuard.{% endif %}</p>
+  {{ creds() }}
+  {% endif %}
+
+{# =========================== KEENETIC ========================= #}
+{% elif model == 'keenetic' %}
+  {% if u.proto == 'wireguard' %}
+  <ol>
+    <li>Установите компонент: <b>Управление → Общие настройки → Изменить набор компонентов → WireGuard VPN</b>.</li>
+    <li><b>Интернет → Другие подключения → WireGuard → Загрузить из файла</b> → {{ dl('conf', u.name ~ '.conf') }}</li>
+    <li>В подключении: «Использовать для выхода в интернет» — <b>выкл.</b>; у пира включите «Автоматические маршруты» (или добавьте маршруты из AllowedIPs вручную).</li>
+  </ol>
+  {% elif u.proto == 'openvpn' %}
+  <ol>
+    <li>Компонент <b>OpenVPN-клиент</b> (Изменить набор компонентов).</li>
+    <li><b>Интернет → Другие подключения → VPN-подключения → Добавить</b> → Тип OpenVPN → вставьте <b>содержимое</b> файла {{ dl('ovpn', u.name ~ '.ovpn') }}</li>
+    <li>«Использовать для выхода в интернет» — <b>выкл.</b></li>
+  </ol>
+  {% else %}
+  <p><b>Интернет → Другие подключения → VPN-подключения → Добавить</b> → Тип: {{ 'L2TP/IPsec' if u.proto == 'l2tp' else 'PPTP' }}; «Использовать для выхода в интернет» — <b>выкл.</b></p>
+  {{ creds() }}
+  {% endif %}
+  <p><b>Межсетевой экран</b>: Сетевые правила → Межсетевой экран → выберите VPN-подключение → правило <b>Разрешить</b>, источник <code>10.0.0.0/8</code>, протокол — любой.</p>
+
+{# =========================== MIKROTIK ========================= #}
+{% elif model == 'mikrotik' %}
+  {% if script %}
+  <p>Откройте <b>WinBox → New Terminal</b> (или SSH) и вставьте скрипт целиком. RouterOS 7.</p>
+  {{ scriptbox() }}
+  <p class="muted small">Удалить настройку: элементы с comment <code>vpnhub*</code> в Interfaces, IP → Addresses, IP → Routes, IP → Firewall.</p>
+  {% endif %}
+
+{# ============================ OPENWRT ========================= #}
+{% else %}
+  {% if u.proto == 'wireguard' %}
+  <p>Нужны пакеты <code>wireguard-tools luci-proto-wireguard</code> (OpenWrt 24: <code>opkg install …</code>, 25.12+: <code>apk add …</code>). Затем по SSH вставьте скрипт:</p>
+  {{ scriptbox() }}
+  <details><summary>Через LuCI вместо скрипта</summary>
+    <p>{{ dl('conf', u.name ~ '.conf', false) }}</p>
+    <p>Network → Interfaces → Add new interface → WireGuard VPN → «Load configuration…». Peers → Route Allowed IPs — вкл. Firewall: зона <code>vpn</code> (input/output/forward accept), forward vpn ⇄ lan.</p>
+  </details>
+  {% else %}
+  <ol>
+    <li>Пакеты: <code>openvpn-openssl luci-app-openvpn</code>.</li>
+    <li>Скачайте {{ dl('ovpn', u.name ~ '.ovpn') }} и скопируйте на роутер: <code>scp {{ u.name }}.ovpn root@{{ lan_ip or '192.168.1.1' }}:/etc/openvpn/vpnhub.conf</code></li>
+    <li>SSH:
+      <pre>uci set openvpn.vpnhub=openvpn
+uci set openvpn.vpnhub.enabled='1'
+uci set openvpn.vpnhub.config='/etc/openvpn/vpnhub.conf'
+uci commit openvpn
+/etc/init.d/openvpn restart</pre></li>
+    <li>Network → Interfaces → Add: имя <code>vpnhub</code>, протокол Unmanaged, устройство <code>tun0</code>; firewall-зона <code>vpn</code> с forward vpn ⇄ lan.</li>
+  </ol>
+  {% endif %}
+{% endif %}
+</section>
+
+<section class="card steps">
+  <h2>Шаг 3. Проверка</h2>
+  <ol>
+    <li>Обновите эту страницу — статус должен стать <span class="on">● online</span>.</li>
+    <li>Подключите свой ПК/телефон к vpnhub (если уже подключены — переподключитесь, чтобы получить новые маршруты; WireGuard-клиенту скачайте конфиг заново).</li>
+    <li><pre>ping {{ target }}</pre></li>
+  </ol>
+</section>
+
+<section class="card">
+  <h2>Не работает?</h2>
+  <div class="tablewrap"><table>
+    <tr><td>Нет online</td><td>Открыт ли у хостера порт {% if u.proto == 'openvpn' %}{{ s.openvpn.port }}/{{ s.openvpn.proto }}{% elif u.proto == 'wireguard' %}{{ s.wireguard.port }}/udp{% elif u.proto == 'l2tp' %}500, 4500/udp{% else %}1723/tcp и GRE{% endif %}; есть ли у роутера интернет; логи сервера: <code>journalctl -u {{ {'openvpn':'openvpn-server@server','wireguard':'wg-quick@wg0','l2tp':'xl2tpd','pptp':'pptpd'}[u.proto] }} -f</code></td></tr>
+    <tr><td>Online, ping не проходит</td><td>Переподключите VPN на ПК; firewall роутера должен пропускать VPN → LAN; VPN не должен быть шлюзом по умолчанию на роутере</td></tr>
+    <tr><td>Роутер отвечает, устройство нет</td><td>Шлюз устройства = IP роутера; firewall на самом устройстве (Windows блокирует ping из чужих подсетей)</td></tr>
+    <tr><td>Совпадают подсети</td><td>Если у вас дома такая же сеть, что у роутера, создайте роутер в режиме «одно устройство» (/32)</td></tr>
+  </table></div>
+</section>
+<script>
+document.querySelectorAll('button.copy').forEach(function (b) {
+  b.onclick = function () {
+    var t = document.getElementById(b.dataset.target).innerText;
+    navigator.clipboard.writeText(t).then(function () { b.textContent = 'Скопировано'; setTimeout(function () { b.textContent = 'Копировать'; }, 2000); });
+  };
+});
+</script>
+{% endblock %}

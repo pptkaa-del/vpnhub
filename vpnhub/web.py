@@ -161,22 +161,56 @@ def cudy_wizard():
             flash(str(e), "error")
             return render_template("cudy_wizard.html", s=s, form=form)
         flash("Роутер Cudy %s создан — следуйте инструкции ниже" % u["name"], "ok")
-        return redirect(url_for("cudy_guide", name=u["name"]))
+        return redirect(url_for("guide", name=u["name"], model="cudy"))
     return render_template("cudy_wizard.html", s=s, form=form)
+
+
+# модель -> (название, поддерживаемые протоколы в порядке рекомендации)
+GUIDE_MODELS = {
+    "cudy": ("Cudy (LT300, LT400, LT500)", ["openvpn", "wireguard", "l2tp", "pptp"]),
+    "teltonika": ("Teltonika (RUT950, RUT240, RUTX)", ["openvpn", "wireguard", "l2tp", "pptp"]),
+    "keenetic": ("Keenetic", ["wireguard", "openvpn", "l2tp", "pptp"]),
+    # OpenVPN не предлагаем: сервер требует tls-auth, которого нет во многих версиях RouterOS
+    "mikrotik": ("MikroTik (RouterOS 7)", ["wireguard", "l2tp", "pptp"]),
+    "openwrt": ("OpenWrt", ["wireguard", "openvpn"]),
+}
+
+
+@app.context_processor
+def inject_models():
+    return {"GUIDE_MODELS": GUIDE_MODELS}
+
+
+@app.route("/guides")
+@login_required
+def guides():
+    st = core.load()
+    return render_template("guides.html", st=st, s=st["settings"])
 
 
 @app.route("/users/<name>/cudy")
 @login_required
 def cudy_guide(name):
+    return redirect(url_for("guide", name=name, model="cudy"))
+
+
+@app.route("/users/<name>/guide/<model>")
+@login_required
+def guide(name, model):
     st = core.load()
     try:
         u = core.get_user(st, name)
     except core.VpnError:
         abort(404)
-    if u["kind"] != "router" or u["proto"] not in ("openvpn", "wireguard"):
+    if u["kind"] != "router" or model not in GUIDE_MODELS or u["proto"] not in GUIDE_MODELS[model][1]:
         abort(404)
-    script = core.wg_openwrt_script(st, u) if u["proto"] == "wireguard" else None
-    return render_template("cudy_guide.html", st=st, s=st["settings"], u=u, script=script,
+    script = None
+    if model == "mikrotik":
+        script = core.mikrotik_script(st, u)
+    elif u["proto"] == "wireguard" and model in ("openwrt", "cudy"):
+        script = core.wg_openwrt_script(st, u)
+    return render_template("router_guide.html", st=st, s=st["settings"], u=u, model=model,
+                           model_title=GUIDE_MODELS[model][0], script=script,
                            lan_ip=core.router_lan_ip(u), online=core.online(st).get(name))
 
 
