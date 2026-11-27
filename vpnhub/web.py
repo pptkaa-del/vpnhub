@@ -101,7 +101,8 @@ def logout():
 @login_required
 def index():
     st = core.load()
-    return render_template("index.html", st=st, s=st["settings"], online=core.online(st),
+    on = core.online(st)
+    return render_template("index.html", st=st, s=st["settings"], online=on, seen=core.last_seen(),
                            services=core.service_status(st))
 
 
@@ -344,3 +345,23 @@ def fmt_netmask(cidr):
 @app.template_filter("dt")
 def fmt_dt(ts):
     return time.strftime("%d.%m.%Y", time.localtime(ts))
+
+
+@app.template_filter("ago")
+def fmt_ago(ts):
+    """unix time → «12 с назад», «5 мин назад», «3 ч назад», «2 дн назад»."""
+    if not ts:
+        return ""
+    d = max(0, int(time.time() - ts))
+    if d < 60:
+        return "%d с назад" % d
+    if d < 3600:
+        return "%d мин назад" % (d // 60)
+    if d < 86400:
+        return "%d ч назад" % (d // 3600)
+    return "%d дн назад" % (d // 86400)
+
+
+@app.template_filter("dtfull")
+def fmt_dtfull(ts):
+    return time.strftime("%d.%m.%Y %H:%M:%S", time.localtime(ts)) if ts else ""

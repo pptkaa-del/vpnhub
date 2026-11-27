@@ -1246,31 +1246,75 @@ def service_status(st):
     return res
 
 
+LASTSEEN = ETC + "/lastseen.json"
+
+
 def online(st):
-    """{name: {"addr": реальный адрес, "vip": VPN-IP, "since": ...}}"""
-    res = {}
+    """{name: {"addr", "vip", "since", "last"}} — подключённые сейчас.
+
+    last — время последнего рукопожатия (WireGuard) или последней активности
+    (OpenVPN «Last Ref»; L2TP/PPTP — текущее время). Заодно обновляет
+    /etc/vpnhub/lastseen.json, чтобы у отключённых показывать «был … назад».
+    """
+    res, seen = {}, {}
+    now = int(time.time())
     status_files = [OVPN_STATUS] + ["/var/log/openvpn-vr%d.log" % u["nat_id"] for u in nat_users(st, "openvpn")]
     for path in status_files:
         try:
             with open(path) as f:
+                last_ref = {}
                 for line in f:
                     p = line.strip().split(",")
-                    if p[0] == "CLIENT_LIST" and len(p) > 7:
-                        res[p[1]] = {"addr": p[2].rsplit(":", 1)[0], "vip": p[3], "since": p[7]}
+                    if p[0] == "CLIENT_LIST" and len(p) > 8:
+                        res[p[1]] = {"addr": p[2].rsplit(":", 1)[0], "vip": p[3], "since": p[7],
+                                     "last": int(p[8]) if p[8].isdigit() else now}
+                    elif p[0] == "ROUTING_TABLE" and len(p) > 5 and p[5].isdigit():
+                        last_ref[p[2]] = max(last_ref.get(p[2], 0), int(p[5]))
+                for cn, ts in last_ref.items():
+                    if cn in res:
+                        res[cn]["last"] = max(res[cn]["last"], ts)
         except OSError:
             pass
     if "wireguard" in enabled(st):
         by_pub = {u["wg_pub"]: u for u in users(st, "wireguard")}
-        now = time.time()
         # wg show all dump: у пиров 9 полей (интерфейс, ключ, psk, endpoint, allowed, handshake, …)
         for line in run(["wg", "show", "all", "dump"], check=False).splitlines():
             p = line.split("\t")
-            if len(p) >= 9 and p[1] in by_pub and p[5] != "0" and now - int(p[5]) < 180:
-                u = by_pub[p[1]]
+            if len(p) < 9 or p[1] not in by_pub or not p[5].isdigit() or p[5] == "0":
+                continue
+            u, hs = by_pub[p[1]], int(p[5])
+            seen[u["name"]] = hs
+            if now - hs < 180:
                 res[u["name"]] = {"addr": p[3].rsplit(":", 1)[0], "vip": u["ip"],
-                                  "since": time.strftime("%H:%M:%S", time.localtime(int(p[5])))}
+                                  "since": time.strftime("%H:%M:%S", time.localtime(hs)), "last": hs}
     sess = ppp_sessions()
     for u in st["users"]:
         if u["proto"] in ("l2tp", "pptp") and u["ip"] in sess:
-            res[u["name"]] = {"addr": "", "vip": u["ip"], "since": sess[u["ip"]]}
+            res[u["name"]] = {"addr": "", "vip": u["ip"], "since": sess[u["ip"]], "last": now}
+    for name, o in res.items():
+        seen[name] = max(seen.get(name, 0), o["last"])
+    _store_seen(seen)
     return res
+
+
+def _store_seen(seen):
+    old = last_seen()
+    changed = False
+    for name, ts in seen.items():
+        if ts - old.get(name, 0) >= 30:  # не пишем на диск при каждом обновлении страницы
+            old[name] = ts
+            changed = True
+    if changed:
+        try:
+            write(LASTSEEN, json.dumps(old), 0o600)
+        except OSError:
+            pass
+
+
+def last_seen():
+    """{name: unix time} — последний раз, когда устройство было на связи."""
+    try:
+        with open(LASTSEEN) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
