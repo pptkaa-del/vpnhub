@@ -29,6 +29,7 @@ OVPN_STATUS = "/var/log/openvpn-status.log"
 OVPN_MGMT = ("127.0.0.1", 7505)
 WG_CONF = "/etc/wireguard/wg0.conf"
 CHAP = "/etc/ppp/chap-secrets"
+SYSCTL = "/etc/sysctl.d/99-vpnhub.conf"
 
 PROTOS = {
     "openvpn": "OpenVPN",
@@ -155,7 +156,89 @@ def get_user(st, name):
 
 
 def router_lans(st, exclude=None):
-    return [u["lan"] for u in st["users"] if u["kind"] == "router" and u["name"] != exclude]
+    """Подсети роутеров, как их видят клиенты (для NAT-роутеров — виртуальная подсеть)."""
+    return [u.get("vnet") or u["lan"] for u in st["users"]
+            if u["kind"] == "router" and u["name"] != exclude]
+
+
+# -------------------------------------------------------------- NAT-режим ---
+# NAT-роутер: реальная LAN может совпадать у многих роутеров (192.168.1.0/24).
+# Сервер выдаёт ему виртуальную подсеть 10.100.N.0/24 и транслирует её в LAN
+# (iptables NETMAP). Чтобы знать, в какой туннель отправить пакет, у каждого
+# OpenVPN/WireGuard NAT-роутера свой туннель (tunrN / wgrN, порт base+N),
+# у L2TP/PPTP — свой pppX; выбор туннеля — policy routing по fwmark.
+NAT_MARK, NAT_TABLE, NAT_PRIO = 0x10000, 1000, 10000
+NAT_DEFAULTS = {
+    "pool": "10.100.0.0/16",       # виртуальные подсети: 10.100.N.0/24
+    "ovpn_pool": "10.101.0.0/16",  # туннели OpenVPN: 10.101.N.0/29
+    "wg_pool": "10.102.0.0/16",    # туннели WireGuard: 10.102.N.0/30
+    "ovpn_port_base": 1200,        # порт OpenVPN NAT-роутера = 1200 + N
+    "wg_port_base": 51900,         # порт WireGuard NAT-роутера = 51900 + N
+}
+
+
+def nat_cfg(st):
+    return dict(NAT_DEFAULTS, **st["settings"].get("nat", {}))
+
+
+def nat_users(st, proto=None):
+    return [u for u in st["users"] if u.get("nat") and (proto is None or u["proto"] == proto)]
+
+
+def _pool_net(st, key, n, prefix):
+    base = ipaddress.ip_network(nat_cfg(st)[key]).network_address
+    return ipaddress.ip_network("%s/%d" % (base + (n << 8), prefix))
+
+
+def nat_vnet(st, n, lan):
+    """Виртуальная подсеть для LAN: 192.168.1.0/24 → 10.100.N.0/24, 192.168.1.10/32 → 10.100.N.10/32."""
+    lan = ipaddress.ip_network(lan)
+    base = _pool_net(st, "pool", n, 24).network_address
+    off = int(lan.network_address) & 0xff
+    return str(ipaddress.ip_network("%s/%d" % (base + off, lan.prefixlen)))
+
+
+def nat_map(u, ip):
+    """Реальный адрес за NAT-роутером → адрес, по которому к нему обращаться через VPN."""
+    if not u.get("nat"):
+        return ip
+    lan, vnet = ipaddress.ip_network(u["lan"]), ipaddress.ip_network(u["vnet"])
+    host = int(ipaddress.ip_address(ip)) - int(lan.network_address)
+    return str(vnet.network_address + host)
+
+
+def nat_iface(u):
+    if u["proto"] == "openvpn":
+        return "tunr%d" % u["nat_id"]
+    if u["proto"] == "wireguard":
+        return "wgr%d" % u["nat_id"]
+    return None  # L2TP/PPTP: pppX, известен только при подключении
+
+
+def nat_unit(u):
+    if u["proto"] == "openvpn":
+        return "openvpn-server@vr%d" % u["nat_id"]
+    if u["proto"] == "wireguard":
+        return "wg-quick@wgr%d" % u["nat_id"]
+    return None
+
+
+def user_port(st, u):
+    """Порт сервера, к которому подключается этот пользователь."""
+    s, c = st["settings"], nat_cfg(st)
+    if u["proto"] == "openvpn":
+        return c["ovpn_port_base"] + u["nat_id"] if u.get("nat") else s["openvpn"]["port"]
+    if u["proto"] == "wireguard":
+        return c["wg_port_base"] + u["nat_id"] if u.get("nat") else s["wireguard"]["port"]
+    return None
+
+
+def alloc_nat_id(st):
+    taken = {u.get("nat_id") for u in nat_users(st)}
+    for n in range(1, 255):
+        if n not in taken:
+            return n
+    raise VpnError("Достигнут предел NAT-роутеров (254)")
 
 
 def all_vpn_nets(st):
@@ -188,7 +271,7 @@ def port_busy(port, proto):
 
 
 # ------------------------------------------------------------- validation ---
-def validate_lan(st, lan, name=None):
+def validate_lan(st, lan, name=None, nat=False):
     try:
         # strict=False: «192.168.60.1/24» (адрес роутера) превращается в «192.168.60.0/24»
         n = ipaddress.ip_network(lan, strict=False)
@@ -196,12 +279,20 @@ def validate_lan(st, lan, name=None):
         raise VpnError("Неверная подсеть '%s'. Пример: 192.168.50.0/24" % lan)
     if n.version != 4 or not n.is_private or n.prefixlen < 8:
         raise VpnError("LAN-подсеть должна быть частной IPv4-подсетью (например 192.168.50.0/24)")
-    for p in PROTOS:
-        if n.overlaps(ipaddress.ip_network(st["settings"]["nets"][p])):
-            raise VpnError("Подсеть %s пересекается с VPN-подсетью %s" % (lan, PROTOS[p]))
-    for u in st["users"]:
-        if u["kind"] == "router" and u["name"] != name and n.overlaps(ipaddress.ip_network(u["lan"])):
-            raise VpnError("Подсеть %s пересекается с LAN роутера '%s' (%s)" % (lan, u["name"], u["lan"]))
+    if nat and n.prefixlen < 24:
+        raise VpnError("В NAT-режиме LAN-подсеть должна быть /24 или меньше (например 192.168.1.0/24)")
+    reserved = [(st["settings"]["nets"][p], "VPN-подсетью " + PROTOS[p]) for p in PROTOS]
+    reserved += [(nat_cfg(st)[k], "служебной подсетью NAT") for k in ("pool", "ovpn_pool", "wg_pool")]
+    for net, what in reserved:
+        if n.overlaps(ipaddress.ip_network(net)):
+            raise VpnError("Подсеть %s пересекается с %s (%s)" % (lan, what, net))
+    if not nat:
+        # обычный роутер: LAN должна быть уникальной среди обычных роутеров
+        for u in st["users"]:
+            if u["kind"] == "router" and not u.get("nat") and u["name"] != name \
+                    and n.overlaps(ipaddress.ip_network(u["lan"])):
+                raise VpnError("Подсеть %s пересекается с LAN роутера '%s' (%s). "
+                               "Если сети одинаковые — включите NAT-режим" % (lan, u["name"], u["lan"]))
     return str(n)
 
 
@@ -275,7 +366,7 @@ def render_openvpn_server(st):
         lines.append("explicit-exit-notify 1")
     lines.append("# маршруты к LAN роутеров OpenVPN (в ядре сервера)")
     for u in users(st, "openvpn"):
-        if u["kind"] == "router":
+        if u["kind"] == "router" and not u.get("nat"):
             lines.append("route %s" % mask_pair(u["lan"]))
     lines.append("# маршруты для клиентов: другие VPN-подсети и все LAN роутеров")
     for p in enabled(st):
@@ -310,7 +401,7 @@ def openvpn_client_config(st, u):
     cert = cert[cert.index("-----BEGIN CERTIFICATE-----"):]
     return "\n".join([
         "client", "dev tun", "proto %s" % s["openvpn"]["proto"],
-        "remote %s %d" % (s["endpoint"], s["openvpn"]["port"]),
+        "remote %s %d" % (s["endpoint"], user_port(st, u)),
         "resolv-retry infinite", "nobind", "persist-key", "persist-tun",
         "remote-cert-tls server",
         "ignore-unknown-option data-ciphers data-ciphers-fallback",
@@ -376,6 +467,8 @@ def render_wg_server(st):
         "",
     ]
     for u in users(st, "wireguard"):
+        if u.get("nat"):
+            continue  # у NAT-роутера свой интерфейс wgrN
         allowed = ["%s/32" % u["ip"]]
         if u["kind"] == "router":
             allowed.append(u["lan"])
@@ -389,9 +482,18 @@ def render_wg_server(st):
 
 
 def wg_allowed(st, u):
+    if u.get("nat"):
+        return [str(_pool_net(st, "wg_pool", u["nat_id"], 30))]  # только свой туннель
     if u.get("full_tunnel") and u["kind"] == "client":
         return ["0.0.0.0/0"]
     return all_vpn_nets(st) + router_lans(st, exclude=u["name"])
+
+
+def wg_address(st, u):
+    """Address для [Interface] клиента/роутера."""
+    if u.get("nat"):
+        return "%s/30" % u["ip"]
+    return "%s/%d" % (u["ip"], net_of(st, "wireguard").prefixlen)
 
 
 def router_lan_ip(u):
@@ -412,14 +514,14 @@ def wg_openwrt_script(st, u):
         "uci set network.vpnhub=interface",
         "uci set network.vpnhub.proto='wireguard'",
         "uci set network.vpnhub.private_key='%s'" % u["wg_priv"],
-        "uci add_list network.vpnhub.addresses='%s/%d'" % (u["ip"], net.prefixlen),
+        "uci add_list network.vpnhub.addresses='%s'" % wg_address(st, u),
         "uci set network.vpnhub.mtu='1380'",
         "uci add network wireguard_vpnhub",
         "uci set %s.description='vpnhub'" % peer,
         "uci set %s.public_key='%s'" % (peer, s["wireguard"]["public_key"]),
         "uci set %s.preshared_key='%s'" % (peer, u["wg_psk"]),
         "uci set %s.endpoint_host='%s'" % (peer, s["endpoint"]),
-        "uci set %s.endpoint_port='%d'" % (peer, s["wireguard"]["port"]),
+        "uci set %s.endpoint_port='%d'" % (peer, user_port(st, u)),
         "uci set %s.persistent_keepalive='25'" % peer,
         "uci set %s.route_allowed_ips='1'" % peer,
     ]
@@ -461,19 +563,19 @@ def wg_openwrt_script(st, u):
 def mikrotik_script(st, u):
     """Скрипт RouterOS 7 для роутера-пользователя (WireGuard / L2TP / PPTP)."""
     s = st["settings"]
-    routes = [n for n in all_vpn_nets(st) + router_lans(st, exclude=u["name"])]
+    # NAT-роутеру маршруты не нужны: сервер подменяет источник на адрес туннеля
+    routes = [] if u.get("nat") else all_vpn_nets(st) + router_lans(st, exclude=u["name"])
     if u["proto"] == "wireguard":
         iface = "wg-vpnhub"
-        net = net_of(st, "wireguard")
         routes = [n for n in routes if n != s["nets"]["wireguard"]]  # своя подсеть — connected
         lines = [
             "# vpnhub: WireGuard для %s — вставьте в Terminal (WinBox / SSH), RouterOS 7" % u["name"],
             '/interface wireguard add name=%s private-key="%s" mtu=1380 comment=vpnhub' % (iface, u["wg_priv"]),
             '/interface wireguard peers add interface=%s public-key="%s" preshared-key="%s" '
             'endpoint-address=%s endpoint-port=%d allowed-address=%s persistent-keepalive=25s comment=vpnhub'
-            % (iface, s["wireguard"]["public_key"], u["wg_psk"], s["endpoint"], s["wireguard"]["port"],
+            % (iface, s["wireguard"]["public_key"], u["wg_psk"], s["endpoint"], user_port(st, u),
                ",".join(wg_allowed(st, u))),
-            "/ip address add address=%s/%d interface=%s comment=vpnhub" % (u["ip"], net.prefixlen, iface),
+            "/ip address add address=%s interface=%s comment=vpnhub" % (wg_address(st, u), iface),
         ]
     elif u["proto"] in ("l2tp", "pptp"):
         iface = "%s-vpnhub" % u["proto"]
@@ -511,7 +613,7 @@ def wg_client_config(st, u):
     lines = [
         "[Interface]",
         "PrivateKey = %s" % u["wg_priv"],
-        "Address = %s/%d" % (u["ip"], net.prefixlen),
+        "Address = %s" % wg_address(st, u),
     ]
     if u["kind"] == "client":
         lines.append("DNS = %s" % ", ".join(DNS))
@@ -521,7 +623,7 @@ def wg_client_config(st, u):
         "[Peer]",
         "PublicKey = %s" % s["wireguard"]["public_key"],
         "PresharedKey = %s" % u["wg_psk"],
-        "Endpoint = %s:%d" % (s["endpoint"], s["wireguard"]["port"]),
+        "Endpoint = %s:%d" % (s["endpoint"], user_port(st, u)),
         "AllowedIPs = %s" % ", ".join(allowed),
         "PersistentKeepalive = 25",
     ]
@@ -541,7 +643,7 @@ def _wg_apply(st, changed):
         finally:
             os.unlink(f.name)
     for u in users(st, "wireguard"):
-        if u["kind"] == "router":
+        if u["kind"] == "router" and not u.get("nat"):
             run(["ip", "route", "replace", u["lan"], "dev", "wg0"], check=False)
 
 
@@ -557,8 +659,12 @@ def render_chap(st):
 
 
 def render_ppp_routes(st):
-    return "".join("%s %s\n" % (u["ip"], u["lan"]) for u in st["users"]
-                   if u["proto"] in ("l2tp", "pptp") and u["kind"] == "router")
+    """Строки «IP-пира LAN [таблица]» для ip-up: NAT-роутерам маршрут ставится в их таблицу."""
+    out = []
+    for u in st["users"]:
+        if u["proto"] in ("l2tp", "pptp") and u["kind"] == "router":
+            out.append("%s %s %s\n" % (u["ip"], u["lan"], NAT_TABLE + u["nat_id"] if u.get("nat") else "main"))
+    return "".join(out)
 
 
 def ppp_sessions():
@@ -671,8 +777,8 @@ mru 1400
 PPP_IPUP = """#!/bin/sh
 # vpnhub: маршрут к LAN роутера, подключённого по L2TP/PPTP
 [ -f %s ] || exit 0
-while read -r ip net; do
-  [ "$ip" = "$PPP_REMOTE" ] && ip route replace "$net" dev "$PPP_IFACE"
+while read -r ip net tbl; do
+  [ "$ip" = "$PPP_REMOTE" ] && ip route replace "$net" dev "$PPP_IFACE" table "${tbl:-main}"
 done < %s
 exit 0
 """ % (PPP_ROUTES, PPP_ROUTES)
@@ -730,6 +836,143 @@ def apply_firewall(st):
     _ipt("-A", "VPNHUB-MSS", "-p", "tcp", "--tcp-flags", "SYN,RST", "SYN",
          "-j", "TCPMSS", "--clamp-mss-to-pmtu", table="mangle")
 
+    # --- NAT-роутеры: виртуальная подсеть → реальная LAN в нужном туннеле ---
+    _chain("mangle", "VPNHUB-MARK", "PREROUTING")
+    _chain("nat", "VPNHUB-DNAT", "PREROUTING")
+    for u in nat_users(st):
+        mark = "0x%x" % (NAT_MARK + u["nat_id"])
+        port = user_port(st, u)
+        if port:
+            proto = s["openvpn"]["proto"] if u["proto"] == "openvpn" else "udp"
+            _ipt("-A", "VPNHUB-IN", "-p", proto, "--dport", str(port), "-j", "ACCEPT")
+        # mangle PREROUTING идёт раньше DNAT — метка ставится по виртуальному адресу
+        _ipt("-A", "VPNHUB-MARK", "-d", u["vnet"], "-j", "MARK", "--set-mark", mark, table="mangle")
+        _ipt("-A", "VPNHUB-DNAT", "-d", u["vnet"], "-j", "NETMAP", "--to", u["lan"], table="nat")
+        # источник → адрес сервера в туннеле: роутеру не нужны маршруты обратно
+        _ipt("-I", "VPNHUB-NAT", "1", "-m", "mark", "--mark", mark, "-j", "MASQUERADE", table="nat")
+    _sync_nat_rules(st)
+
+
+def _sync_nat_rules(st):
+    """ip rule: fwmark NAT-роутера → его таблица маршрутизации; лишние правила удаляются."""
+    want = {NAT_PRIO + u["nat_id"]: (NAT_MARK + u["nat_id"], NAT_TABLE + u["nat_id"]) for u in nat_users(st)}
+    have = set()
+    for line in run(["ip", "rule", "show"], check=False).splitlines():
+        m = re.match(r"^(\d+):", line)
+        if m and NAT_PRIO < int(m.group(1)) < NAT_PRIO + 255:
+            prio = int(m.group(1))
+            if prio in want and ("fwmark 0x%x " % want[prio][0]) in line + " ":
+                have.add(prio)
+            else:
+                run(["ip", "rule", "del", "priority", str(prio)], check=False)
+    for prio, (mark, table) in want.items():
+        if prio not in have:
+            run(["ip", "rule", "add", "fwmark", "0x%x" % mark, "lookup", str(table), "priority", str(prio)])
+
+
+def nat_route(st, u, iface=None):
+    """Маршрут LAN NAT-роутера в его таблице через его туннель (если туннель поднят)."""
+    iface = iface or nat_iface(u)
+    if iface is None and u["proto"] in ("l2tp", "pptp"):
+        iface = ppp_sessions().get(u["ip"])
+    if iface and os.path.exists("/sys/class/net/%s" % iface):
+        run(["ip", "route", "replace", u["lan"], "dev", iface, "table", str(NAT_TABLE + u["nat_id"])], check=False)
+
+
+def nat_up(iface):
+    """Хук: туннель NAT-роутера поднялся (OpenVPN up / wg-quick PostUp)."""
+    st = load()
+    for u in nat_users(st):
+        if nat_iface(u) == iface:
+            nat_route(st, u, iface)
+
+
+def render_ovpn_nat(st, u):
+    """Отдельный экземпляр OpenVPN для NAT-роутера: свой порт и tun-интерфейс."""
+    s = st["settings"]
+    n = u["nat_id"]
+    tnet = _pool_net(st, "ovpn_pool", n, 29)
+    group = "nogroup" if run(["getent", "group", "nogroup"], check=False) else "nobody"
+    lines = [
+        "# Сгенерировано vpnhub для NAT-роутера %s — не редактируйте вручную" % u["name"],
+        "port %d" % user_port(st, u), "proto %s" % s["openvpn"]["proto"],
+        "dev %s" % nat_iface(u), "dev-type tun", "topology subnet",
+        "server %s %s" % (tnet.network_address, tnet.netmask),
+        "ca ca.crt", "cert server.crt", "key server.key",
+        "dh none", "ecdh-curve prime256v1",
+        "tls-auth ta.key 0", "crl-verify crl.pem", "remote-cert-tls client",
+        "data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-256-CBC",
+        "data-ciphers-fallback AES-256-CBC",
+        "auth SHA256", "tls-version-min 1.2",
+        "client-config-dir ccd-vr%d" % n, "ccd-exclusive",  # пускаем только этого роутера
+        "keepalive 10 60", "persist-key", "persist-tun",
+        "script-security 2", 'up "/usr/local/bin/vpnhub nat-up"',
+        "user nobody", "group %s" % group,
+        "status /var/log/openvpn-vr%d.log 10" % n, "status-version 2",
+        "verb 3",
+    ]
+    if s["openvpn"]["proto"] == "udp":
+        lines.append("explicit-exit-notify 1")
+    return "\n".join(lines) + "\n"
+
+
+def render_wg_nat(st, u):
+    """Отдельный интерфейс WireGuard для NAT-роутера."""
+    s = st["settings"]
+    tnet = _pool_net(st, "wg_pool", u["nat_id"], 30)
+    return "\n".join([
+        "# Сгенерировано vpnhub для NAT-роутера %s — не редактируйте вручную" % u["name"],
+        "[Interface]",
+        "Address = %s/30" % (tnet.network_address + 1),
+        "ListenPort = %d" % user_port(st, u),
+        "PrivateKey = %s" % s["wireguard"]["private_key"],
+        "Table = off",
+        "PostUp = /usr/local/bin/vpnhub nat-up %i",
+        "",
+        "[Peer]",
+        "PublicKey = %s" % u["wg_pub"],
+        "PresharedKey = %s" % u["wg_psk"],
+        "AllowedIPs = %s/32, %s" % (u["ip"], u["lan"]),
+    ]) + "\n"
+
+
+def _apply_nat(st):
+    for u in nat_users(st):
+        unit = nat_unit(u)
+        if u["proto"] == "openvpn":
+            n = u["nat_id"]
+            ccd = OVPN + "/ccd-vr%d" % n
+            os.makedirs(ccd, mode=0o755, exist_ok=True)
+            write(os.path.join(ccd, u["name"]), "iroute %s\n" % mask_pair(u["lan"]))
+            changed = write(OVPN + "/vr%d.conf" % n, render_ovpn_nat(st, u))
+        elif u["proto"] == "wireguard":
+            changed = write("/etc/wireguard/wgr%d.conf" % u["nat_id"], render_wg_nat(st, u), 0o600)
+        else:
+            nat_route(st, u)
+            continue
+        active = run(["systemctl", "is-active", unit], check=False).strip() == "active"
+        if not active:
+            run(["systemctl", "enable", "--now", unit], check=False)
+        elif changed:
+            run(["systemctl", "restart", unit], check=False)
+        nat_route(st, u)
+
+
+def _remove_nat(u):
+    unit = nat_unit(u)
+    if unit:
+        run(["systemctl", "disable", "--now", unit], check=False)
+    n = u["nat_id"]
+    if u["proto"] == "openvpn":
+        for p in (OVPN + "/vr%d.conf" % n, "/var/log/openvpn-vr%d.log" % n):
+            if os.path.exists(p):
+                os.unlink(p)
+        shutil.rmtree(OVPN + "/ccd-vr%d" % n, ignore_errors=True)
+    elif u["proto"] == "wireguard":
+        if os.path.exists("/etc/wireguard/wgr%d.conf" % n):
+            os.unlink("/etc/wireguard/wgr%d.conf" % n)
+    run(["ip", "route", "flush", "table", str(NAT_TABLE + n)], check=False)
+
 
 # ------------------------------------------------------------------ apply ---
 def apply(st):
@@ -741,6 +984,8 @@ def apply(st):
         os.makedirs(ccd, exist_ok=True)
         wanted = {}
         for u in users(st, "openvpn"):
+            if u.get("nat"):
+                continue  # NAT-роутер подключается к своему экземпляру
             c = render_ccd(st, u)
             if c:
                 wanted[u["name"]] = c
@@ -757,11 +1002,17 @@ def apply(st):
     if "l2tp" in en or "pptp" in en:
         write(CHAP, render_chap(st), 0o600)
         write(PPP_ROUTES, render_ppp_routes(st))
+        write("/etc/ppp/ip-up.d/vpnhub", PPP_IPUP, 0o755)
         sessions = ppp_sessions()
         for u in st["users"]:
-            if u["proto"] in ("l2tp", "pptp") and u["kind"] == "router" and u["ip"] in sessions:
+            if u["proto"] in ("l2tp", "pptp") and u["kind"] == "router" and not u.get("nat") \
+                    and u["ip"] in sessions:
                 run(["ip", "route", "replace", u["lan"], "dev", sessions[u["ip"]]], check=False)
+    # rp_filter=2 (loose): ответы из NAT-туннелей приходят с адресов, которых нет в main
+    if write(SYSCTL, "net.ipv4.ip_forward=1\nnet.ipv4.conf.all.rp_filter=2\nnet.ipv4.conf.default.rp_filter=2\n"):
+        run(["sysctl", "-q", "-p", SYSCTL], check=False)
     apply_firewall(st)
+    _apply_nat(st)
 
 
 # ------------------------------------------------------------------- init ---
@@ -854,6 +1105,7 @@ def services(st):
         res += [ipsec_unit(), "xl2tpd"]
     if "pptp" in en:
         res.append("pptpd")
+    res += [nat_unit(u) for u in nat_users(st) if nat_unit(u)]
     return res
 
 
@@ -866,7 +1118,8 @@ def ipsec_unit():
 
 
 # ------------------------------------------------------------------ users ---
-def add_user(name, proto, kind="client", lan=None, full_tunnel=False, password=None, model=None):
+def add_user(name, proto, kind="client", lan=None, full_tunnel=False, password=None, model=None,
+             nat=False):
     with locked():
         st = load()
         if not NAME_RE.match(name or ""):
@@ -886,7 +1139,14 @@ def add_user(name, proto, kind="client", lan=None, full_tunnel=False, password=N
         if kind == "router":
             if not lan:
                 raise VpnError("Для роутера укажите LAN-подсеть")
-            u["lan"] = validate_lan(st, lan)
+            u["lan"] = validate_lan(st, lan, nat=nat)
+            if nat:
+                u["nat"] = True
+                u["nat_id"] = alloc_nat_id(st)
+                u["vnet"] = nat_vnet(st, u["nat_id"], u["lan"])
+                port = user_port(st, u)
+                if port and port_busy(port, st["settings"]["openvpn"]["proto"] if proto == "openvpn" else "udp"):
+                    raise VpnError("Порт %d для NAT-роутера занят другим процессом" % port)
 
         if proto == "openvpn":
             for leftover in ("pki/reqs/%s.req", "pki/private/%s.key", "pki/issued/%s.crt"):
@@ -895,7 +1155,10 @@ def add_user(name, proto, kind="client", lan=None, full_tunnel=False, password=N
                     os.unlink(p)
             _easyrsa("build-client-full", name, "nopass")
         elif proto == "wireguard":
-            u["ip"] = alloc_ip(st, proto)
+            if u.get("nat"):
+                u["ip"] = str(_pool_net(st, "wg_pool", u["nat_id"], 30).network_address + 2)
+            else:
+                u["ip"] = alloc_ip(st, proto)
             u["wg_priv"], u["wg_pub"] = wg_keypair()
             u["wg_psk"] = run(["wg", "genpsk"]).strip()
         else:
@@ -923,8 +1186,10 @@ def delete_user(name):
                 pass  # сертификат уже отозван/отсутствует
             _ovpn_refresh_crl()
             _ovpn_mgmt("kill %s" % name)
+        if u.get("nat"):
+            _remove_nat(u)
         apply(st)
-        if u["proto"] == "wireguard" and u["kind"] == "router":
+        if u["proto"] == "wireguard" and u["kind"] == "router" and not u.get("nat"):
             run(["ip", "route", "del", u["lan"], "dev", "wg0"], check=False)
         if u["proto"] in ("l2tp", "pptp"):
             _ppp_kill(u["ip"])
@@ -958,24 +1223,26 @@ def service_status(st):
 def online(st):
     """{name: {"addr": реальный адрес, "vip": VPN-IP, "since": ...}}"""
     res = {}
-    try:
-        with open(OVPN_STATUS) as f:
-            for line in f:
-                p = line.strip().split(",")
-                if p[0] == "CLIENT_LIST" and len(p) > 7:
-                    res[p[1]] = {"addr": p[2].rsplit(":", 1)[0], "vip": p[3], "since": p[7]}
-    except OSError:
-        pass
+    status_files = [OVPN_STATUS] + ["/var/log/openvpn-vr%d.log" % u["nat_id"] for u in nat_users(st, "openvpn")]
+    for path in status_files:
+        try:
+            with open(path) as f:
+                for line in f:
+                    p = line.strip().split(",")
+                    if p[0] == "CLIENT_LIST" and len(p) > 7:
+                        res[p[1]] = {"addr": p[2].rsplit(":", 1)[0], "vip": p[3], "since": p[7]}
+        except OSError:
+            pass
     if "wireguard" in enabled(st):
         by_pub = {u["wg_pub"]: u for u in users(st, "wireguard")}
         now = time.time()
-        lines = run(["wg", "show", "wg0", "dump"], check=False).splitlines()[1:]
-        for line in lines:
+        # wg show all dump: у пиров 9 полей (интерфейс, ключ, psk, endpoint, allowed, handshake, …)
+        for line in run(["wg", "show", "all", "dump"], check=False).splitlines():
             p = line.split("\t")
-            if len(p) >= 8 and p[0] in by_pub and p[4] != "0" and now - int(p[4]) < 180:
-                u = by_pub[p[0]]
-                res[u["name"]] = {"addr": p[2].rsplit(":", 1)[0], "vip": u["ip"],
-                                  "since": time.strftime("%H:%M:%S", time.localtime(int(p[4])))}
+            if len(p) >= 9 and p[1] in by_pub and p[5] != "0" and now - int(p[5]) < 180:
+                u = by_pub[p[1]]
+                res[u["name"]] = {"addr": p[3].rsplit(":", 1)[0], "vip": u["ip"],
+                                  "since": time.strftime("%H:%M:%S", time.localtime(int(p[5])))}
     sess = ppp_sessions()
     for u in st["users"]:
         if u["proto"] in ("l2tp", "pptp") and u["ip"] in sess:

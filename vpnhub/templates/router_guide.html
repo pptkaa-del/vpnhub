@@ -3,7 +3,7 @@
 {% block content %}
 {% set single = u.lan.endswith('/32') %}
 {% set dev_ip = u.lan.split('/')[0] %}
-{% set target = dev_ip if single else lan_ip %}
+{% set target = nat_map(u, dev_ip if single else lan_ip) %}
 
 {% macro dl(kind, label, primary=true) -%}
   <a class="btn {{ 'primary' if primary }}" href="{{ url_for('download', name=u.name, kind=kind) }}">{{ label }}</a>
@@ -34,7 +34,12 @@
   <dl class="kv">
     <dt>Сервер</dt><dd><code>{{ s.endpoint }}</code></dd>
     <dt>Доступ через VPN</dt><dd>{% if single %}только устройство <code>{{ dev_ip }}</code>{% else %}вся сеть <code>{{ u.lan }}</code>{% endif %}</dd>
+    {% if u.nat %}
+    <dt>NAT-режим</dt><dd>реальная сеть <code>{{ u.lan }}</code> → обращайтесь по <code>{{ u.vnet }}</code>{% if not single %} (например <code>{{ dev_ip.rsplit('.', 1)[0] }}.10</code> → <code>{{ nat_map(u, dev_ip.rsplit('.', 1)[0] ~ '.10') }}</code>){% endif %}</dd>
+    {% endif %}
+    {% if port %}<dt>Порт сервера</dt><dd><code>{{ port }}</code>{% if u.nat %} — свой для этого роутера, уже прописан в конфиге{% endif %}</dd>{% endif %}
   </dl>
+  {% if u.nat %}<p class="muted small">NAT-режим: LAN на этом роутере может быть такой же, как у других (адреса устройств менять не нужно). На роутере ничего дополнительно не настраивается — подмену адресов делает сервер.</p>{% endif %}
   <p class="models">Другой роутер:
     {% for key, m in GUIDE_MODELS.items() if u.proto in m[1] %}
       {% if key == model %}<b>{{ m[0].split(' (')[0] }}</b>{% else %}<a href="{{ url_for('guide', name=u.name, model=key) }}">{{ m[0].split(' (')[0] }}</a>{% endif %}{{ ' · ' if not loop.last }}
@@ -73,7 +78,7 @@
   </ol>
   <details><summary>Файл не принимается — сертификаты по отдельности</summary>
     <p>{{ dl('bundle', u.name ~ '.tar.gz', false) }}</p>
-    <p>CA → <code>ca.crt</code>, Certificate → <code>{{ u.name }}.crt</code>, Key → <code>{{ u.name }}.key</code>, TLS Auth → <code>ta.key</code>, key direction <b>1</b>, {{ s.openvpn.proto|upper }} {{ s.openvpn.port }}, AES-256-CBC, без сжатия.</p>
+    <p>CA → <code>ca.crt</code>, Certificate → <code>{{ u.name }}.crt</code>, Key → <code>{{ u.name }}.key</code>, TLS Auth → <code>ta.key</code>, key direction <b>1</b>, {{ s.openvpn.proto|upper }} {{ port }}, AES-256-CBC, без сжатия.</p>
   </details>
   {% elif u.proto == 'wireguard' %}
   <p>Стоковая прошивка с WireGuard: <b>VPN → WireGuard</b> → импорт {{ dl('conf', u.name ~ '.conf', false) }}, «Default route / Global» — <b>выкл.</b></p>
@@ -95,7 +100,7 @@
     <li>Иначе вручную, файлы из {{ dl('bundle', u.name ~ '.tar.gz', false) }}:
       <div class="tablewrap"><table>
         <tr><td>TUN/TAP</td><td>TUN</td></tr>
-        <tr><td>Protocol / Port</td><td>{{ s.openvpn.proto|upper }} / {{ s.openvpn.port }}</td></tr>
+        <tr><td>Protocol / Port</td><td>{{ s.openvpn.proto|upper }} / {{ port }}</td></tr>
         <tr><td>LZO</td><td>None</td></tr>
         <tr><td>Encryption</td><td>AES-256-CBC</td></tr>
         <tr><td>Authentication</td><td>TLS</td></tr>
@@ -110,8 +115,8 @@
   {% elif u.proto == 'wireguard' %}
   <ol>
     <li>Скачайте {{ dl('conf', u.name ~ '.conf') }} — значения ниже берите из него.</li>
-    <li><b>Services → VPN → WireGuard</b> → Add instance <code>vpnhub</code>: Private key, IP addresses = <code>{{ u.ip }}/{{ s.nets.wireguard.split('/')[1] }}</code>, MTU 1380.</li>
-    <li>Peers → Add: Public key сервера, Preshared key, Endpoint host <code>{{ s.endpoint }}</code>, port <code>{{ s.wireguard.port }}</code>, Allowed IPs из конфига, <b>Route allowed IPs</b> — вкл., Persistent keepalive <b>25</b>.</li>
+    <li><b>Services → VPN → WireGuard</b> → Add instance <code>vpnhub</code>: Private key, IP addresses = <code>{{ wg_addr }}</code>, MTU 1380.</li>
+    <li>Peers → Add: Public key сервера, Preshared key, Endpoint host <code>{{ s.endpoint }}</code>, port <code>{{ port }}</code>, Allowed IPs из конфига, <b>Route allowed IPs</b> — вкл., Persistent keepalive <b>25</b>.</li>
     <li>Save &amp; Apply.</li>
   </ol>
   {% else %}
@@ -184,7 +189,7 @@ uci commit openvpn
 <section class="card">
   <h2>Не работает?</h2>
   <div class="tablewrap"><table>
-    <tr><td>Нет online</td><td>Открыт ли у хостера порт {% if u.proto == 'openvpn' %}{{ s.openvpn.port }}/{{ s.openvpn.proto }}{% elif u.proto == 'wireguard' %}{{ s.wireguard.port }}/udp{% elif u.proto == 'l2tp' %}500, 4500/udp{% else %}1723/tcp и GRE{% endif %}; есть ли у роутера интернет; логи сервера: <code>journalctl -u {{ {'openvpn':'openvpn-server@server','wireguard':'wg-quick@wg0','l2tp':'xl2tpd','pptp':'pptpd'}[u.proto] }} -f</code></td></tr>
+    <tr><td>Нет online</td><td>Открыт ли у хостера порт {% if u.proto == 'openvpn' %}{{ port }}/{{ s.openvpn.proto }}{% elif u.proto == 'wireguard' %}{{ port }}/udp{% elif u.proto == 'l2tp' %}500, 4500/udp{% else %}1723/tcp и GRE{% endif %}; есть ли у роутера интернет; логи сервера: <code>journalctl -u {{ ('openvpn-server@vr%d' % u.nat_id if u.proto == 'openvpn' else 'wg-quick@wgr%d' % u.nat_id) if u.nat and u.proto in ('openvpn','wireguard') else {'openvpn':'openvpn-server@server','wireguard':'wg-quick@wg0','l2tp':'xl2tpd','pptp':'pptpd'}[u.proto] }} -f</code></td></tr>
     <tr><td>Online, ping не проходит</td><td>Переподключите VPN на ПК; firewall роутера должен пропускать VPN → LAN; VPN не должен быть шлюзом по умолчанию на роутере</td></tr>
     <tr><td>Роутер отвечает, устройство нет</td><td>Шлюз устройства = IP роутера; firewall на самом устройстве (Windows блокирует ping из чужих подсетей)</td></tr>
     <tr><td>Совпадают подсети</td><td>Если у вас дома такая же сеть, что у роутера, создайте роутер в режиме «одно устройство» (/32)</td></tr>

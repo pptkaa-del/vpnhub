@@ -29,6 +29,7 @@
   </div>
   {% if 'l2tp' in s.enabled %}<p>L2TP/IPsec общий ключ (PSK): <code>{{ s.l2tp.psk }}</code></p>{% endif %}
   <p class="muted small">Откройте эти порты в firewall панели хостера (если он есть).</p>
+  <p class="muted small"><b>NAT-роутеры</b> (одинаковая LAN на многих объектах) получают свой порт: OpenVPN — <code>1201–1454/{{ s.openvpn.proto }}</code>, WireGuard — <code>51901–52154/udp</code> (номер роутера + база). Откройте эти диапазоны у хостера заранее.</p>
 </section>
 
 <section class="card">

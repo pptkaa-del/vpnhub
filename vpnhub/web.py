@@ -114,7 +114,8 @@ def add_user():
         u = core.add_user(f.get("name", "").strip(), f.get("proto", ""), kind=kind,
                           lan=f.get("lan", "").strip() or None,
                           full_tunnel=f.get("full_tunnel") == "1",
-                          password=f.get("password", "").strip() or None)
+                          password=f.get("password", "").strip() or None,
+                          nat=kind == "router" and f.get("nat") == "1")
     except core.VpnError as e:
         flash(str(e), "error")
         return redirect(url_for("index"))
@@ -142,10 +143,12 @@ def user(name):
 def cudy_wizard():
     st = core.load()
     s = st["settings"]
-    form = {"name": "cudy1", "firmware": "stock", "mode": "lan", "lan": "192.168.1.0/24", "device_ip": ""}
+    form = {"name": "cudy1", "firmware": "stock", "mode": "lan", "lan": "192.168.1.0/24", "device_ip": "",
+            "nat": "1"}
     if request.method == "POST":
         f = request.form
         form.update({k: f.get(k, "").strip() for k in form})
+        form["nat"] = "1" if f.get("nat") == "1" else ""
         try:
             proto = "openvpn" if form["firmware"] == "stock" else "wireguard"
             if proto not in s["enabled"]:
@@ -156,7 +159,7 @@ def cudy_wizard():
                 lan = form["device_ip"].split("/")[0] + "/32"
             else:
                 lan = form["lan"]
-            u = core.add_user(form["name"], proto, kind="router", lan=lan, model="cudy")
+            u = core.add_user(form["name"], proto, kind="router", lan=lan, model="cudy", nat=bool(form["nat"]))
         except core.VpnError as e:
             flash(str(e), "error")
             return render_template("cudy_wizard.html", s=s, form=form)
@@ -178,7 +181,7 @@ GUIDE_MODELS = {
 
 @app.context_processor
 def inject_models():
-    return {"GUIDE_MODELS": GUIDE_MODELS}
+    return {"GUIDE_MODELS": GUIDE_MODELS, "nat_map": core.nat_map}
 
 
 @app.route("/guides")
@@ -211,7 +214,9 @@ def guide(name, model):
         script = core.wg_openwrt_script(st, u)
     return render_template("router_guide.html", st=st, s=st["settings"], u=u, model=model,
                            model_title=GUIDE_MODELS[model][0], script=script,
-                           lan_ip=core.router_lan_ip(u), online=core.online(st).get(name))
+                           lan_ip=core.router_lan_ip(u), online=core.online(st).get(name),
+                           port=core.user_port(st, u),
+                           wg_addr=core.wg_address(st, u) if u["proto"] == "wireguard" else None)
 
 
 @app.route("/users/<name>/delete", methods=["POST"])

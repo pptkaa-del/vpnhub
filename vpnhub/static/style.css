@@ -92,3 +92,4 @@ summary { cursor: pointer; color: var(--accent); }
 .scriptbox pre { max-height: 360px; overflow: auto; padding-top: 36px; }
 .btnrow { display: flex; flex-wrap: wrap; gap: 8px; }
 .models { margin: 10px 0 0; font-size: 14px; }
+.tag.nat { background: var(--okbg); color: var(--ok); }

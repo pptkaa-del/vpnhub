@@ -24,6 +24,10 @@
         <span><b>Одно устройство</b><small>если у вас дома такая же сеть (например 192.168.1.x) — маршрут только к одному IP</small></span></label>
     </div>
 
+    <h3>3. Адреса</h3>
+    <label class="choice"><input type="checkbox" name="nat" value="1" {{ 'checked' if form.nat }}>
+      <span><b>NAT-режим: одинаковая сеть на многих роутерах</b><small>Включите, если у объектов одна и та же LAN (например у всех 192.168.1.0/24, камера 192.168.1.10). Сервер выдаст роутеру уникальную подсеть: камера будет доступна как 10.100.N.10. Адреса на роутере и камерах менять не нужно. Заодно не мешает домашняя сеть 192.168.1.x.</small></span></label>
+
     <div class="grid" style="margin-top:12px">
       <label>Имя роутера <input name="name" value="{{ form.name }}" required pattern="[A-Za-z0-9_\-]{1,32}"></label>
       <label class="f-lan">LAN-подсеть Cudy <input name="lan" value="{{ form.lan }}" placeholder="192.168.1.0/24"></label>

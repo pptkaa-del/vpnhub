@@ -28,8 +28,10 @@ def cmd_init(a):
 
 def cmd_add(a):
     u = core.add_user(a.name, a.proto, kind="router" if a.router else "client",
-                      lan=a.router, full_tunnel=a.full, password=a.password)
+                      lan=a.router, full_tunnel=a.full, password=a.password, nat=a.nat)
     print("Создан: %s (%s, %s)" % (u["name"], core.PROTOS[u["proto"]], "роутер " + u["lan"] if a.router else "клиент"))
+    if u.get("nat"):
+        print("NAT: %s доступна через VPN как %s (порт сервера %s)" % (u["lan"], u["vnet"], core.user_port(core.load(), u) or "общий"))
     cmd_show(argparse.Namespace(name=a.name))
 
 
@@ -46,7 +48,7 @@ def cmd_list(a):
         return
     print("%-20s %-11s %-22s %-14s %s" % ("ИМЯ", "ПРОТОКОЛ", "ТИП", "VPN-IP", "СТАТУС"))
     for u in st["users"]:
-        kind = "роутер " + u["lan"] if u["kind"] == "router" else ("клиент (весь трафик)" if u.get("full_tunnel") else "клиент")
+        kind = ("роутер %s→%s" % (u["lan"], u["vnet"]) if u.get("nat") else "роутер " + u["lan"]) if u["kind"] == "router" else ("клиент (весь трафик)" if u.get("full_tunnel") else "клиент")
         o = on.get(u["name"])
         print("%-20s %-11s %-22s %-14s %s" % (u["name"], core.PROTOS[u["proto"]], kind,
                                              (o or {}).get("vip") or u.get("ip", "авто"),
@@ -128,6 +130,7 @@ def main(argv=None):
     p.add_argument("--proto", required=True, choices=list(core.PROTOS), help=PROTO_HELP)
     p.add_argument("--router", metavar="LAN", help="это роутер с LAN-подсетью, например 192.168.50.0/24")
     p.add_argument("--full", action="store_true", help="весь трафик клиента через VPN (OpenVPN/WireGuard)")
+    p.add_argument("--nat", action="store_true", help="NAT-режим: одинаковая LAN на многих роутерах (виртуальная подсеть 10.100.N.0/24)")
     p.add_argument("--password", help="пароль для L2TP/PPTP (по умолчанию — случайный)")
     p.set_defaults(fn=cmd_add)
 
@@ -153,6 +156,11 @@ def main(argv=None):
     sp.add_parser("panel-public", help="снова открыть веб-панель из интернета").set_defaults(
         fn=lambda a: (core.update_settings(panel_vpn_only=False), print("Панель доступна из интернета")))
     sp.add_parser("status", help="состояние служб").set_defaults(fn=cmd_status)
+    # служебная: вызывается OpenVPN (up) и wg-quick (PostUp) туннелей NAT-роутеров
+    p = sp.add_parser("nat-up", help=argparse.SUPPRESS)
+    p.add_argument("iface")
+    p.add_argument("rest", nargs="*")
+    p.set_defaults(fn=lambda a: core.nat_up(a.iface))
     sp.add_parser("apply", help="перегенерировать конфиги и правила firewall").set_defaults(fn=cmd_apply)
 
     a = ap.parse_args(argv)

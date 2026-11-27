@@ -13,6 +13,43 @@
   </dl>
 </section>
 
+{% if u.nat %}
+{% set lan_base = u.lan.split('/')[0].rsplit('.', 1)[0] %}
+<section class="card">
+  <h2>Адреса через VPN <span class="tag nat">NAT</span></h2>
+  <p>Реальная сеть роутера <code>{{ u.lan }}</code> доступна с вашего ПК как <code>{{ u.vnet }}</code>. Последняя цифра адреса не меняется.</p>
+  {% if not u.lan.endswith('/32') %}
+  <div class="tablewrap"><table>
+    <thead><tr><th>Устройство</th><th>Адрес на объекте</th><th>Адрес через VPN</th></tr></thead>
+    <tr><td>Роутер</td><td><code>{{ lan_base }}.1</code></td><td><code>{{ nat_map(u, lan_base ~ '.1') }}</code></td></tr>
+    <tr><td>Камера (пример)</td><td><code>{{ lan_base }}.10</code></td><td><code>{{ nat_map(u, lan_base ~ '.10') }}</code></td></tr>
+  </table></div>
+  <p class="grid" style="max-width:520px">
+    <label>Адрес на объекте <input id="natin" placeholder="{{ lan_base }}.10"></label>
+    <label>Через VPN <input id="natout" readonly></label>
+  </p>
+  <script>
+  (function () {
+    var lan = '{{ u.lan.split("/")[0] }}'.split('.').map(Number), vnet = '{{ u.vnet.split("/")[0] }}'.split('.').map(Number);
+    var pfx = {{ u.lan.split('/')[1] }}, inp = document.getElementById('natin'), out = document.getElementById('natout');
+    function toInt(a) { return ((a[0] << 24) >>> 0) + (a[1] << 16) + (a[2] << 8) + a[3]; }
+    inp.oninput = function () {
+      var a = inp.value.trim().split('.').map(Number);
+      if (a.length !== 4 || a.some(function (x) { return isNaN(x) || x < 0 || x > 255; })) { out.value = ''; return; }
+      var host = toInt(a) - toInt(lan), size = Math.pow(2, 32 - pfx);
+      if (host < 0 || host >= size) { out.value = 'не из сети {{ u.lan }}'; return; }
+      var v = toInt(vnet) + host;
+      out.value = [v >>> 24, (v >> 16) & 255, (v >> 8) & 255, v & 255].join('.');
+    };
+  })();
+  </script>
+  {% else %}
+  <p>Устройство <code>{{ u.lan.split('/')[0] }}</code> → <code>{{ u.vnet.split('/')[0] }}</code></p>
+  {% endif %}
+  <p class="muted small">Если ваш ПК был подключён к VPN до создания этого роутера — переподключитесь (WireGuard-клиенту скачайте конфиг заново).</p>
+</section>
+{% endif %}
+
 {% if u.proto == 'openvpn' %}
 <section class="card">
   <h2>Конфигурация OpenVPN</h2>

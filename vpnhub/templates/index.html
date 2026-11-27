@@ -29,6 +29,7 @@
       </select>
     </label>
     <label class="f-lan">LAN-подсеть роутера <input name="lan" placeholder="192.168.50.0/24"></label>
+    <label class="f-nat check" title="Одинаковая LAN у многих роутеров: сервер выдаст этому роутеру уникальную подсеть 10.100.N.0/24"><input type="checkbox" name="nat" value="1" checked> NAT: такая же сеть, как у других роутеров</label>
     <label class="f-pass">Пароль <input name="password" placeholder="пусто — сгенерировать"></label>
     <label class="f-full check"><input type="checkbox" name="full_tunnel" value="1"> Весь трафик через VPN</label>
     <button class="primary">Создать</button>
@@ -47,7 +48,7 @@
       <tr>
         <td><a href="{{ url_for('user', name=u.name) }}">{{ u.name }}</a></td>
         <td><span class="tag {{ u.proto }}">{{ PROTOS[u.proto] }}</span></td>
-        <td>{% if u.kind == 'router' %}Роутер · <code>{{ u.lan }}</code>{% else %}Клиент{% if u.full_tunnel %} · весь трафик{% endif %}{% endif %}</td>
+        <td>{% if u.kind == 'router' and u.nat %}Роутер · <code>{{ u.lan }}</code> → <code>{{ u.vnet }}</code> <span class="tag nat">NAT</span>{% elif u.kind == 'router' %}Роутер · <code>{{ u.lan }}</code>{% else %}Клиент{% if u.full_tunnel %} · весь трафик{% endif %}{% endif %}</td>
         <td><code>{{ (o.vip if o else None) or u.ip or '—' }}</code></td>
         <td>{% if o %}<span class="on">● online</span> <small class="muted">{{ o.addr }}</small>{% else %}<span class="muted">offline</span>{% endif %}</td>
       </tr>
@@ -67,6 +68,7 @@
     var ppp = proto.value === 'l2tp' || proto.value === 'pptp', router = kind.value === 'router';
     f.querySelector('.f-lan').style.display = router ? '' : 'none';
     f.querySelector('.f-lan input').required = router;
+    f.querySelector('.f-nat').style.display = router ? '' : 'none';
     f.querySelector('.f-pass').style.display = ppp ? '' : 'none';
     f.querySelector('.f-full').style.display = (!ppp && !router) ? '' : 'none';
   }
