@@ -1205,6 +1205,22 @@ def delete_user(name):
             _ppp_kill(u["ip"])
 
 
+def set_title(name, title):
+    """Отображаемое имя устройства. Техническое имя (сертификат, логин) не меняется."""
+    title = " ".join((title or "").split())
+    if len(title) > 64 or any(ord(c) < 32 for c in title):
+        raise VpnError("Имя: до 64 символов")
+    with locked():
+        st = load()
+        u = get_user(st, name)
+        if title and title != name:
+            u["title"] = title
+        else:
+            u.pop("title", None)
+        save(st)
+        return u.get("title") or name
+
+
 def update_settings(**kw):
     with locked():
         st = load()

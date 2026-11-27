@@ -5,7 +5,7 @@ import secrets
 import subprocess
 import time
 
-from flask import (Flask, Response, abort, flash, redirect, render_template, request,
+from flask import (Flask, Response, abort, flash, jsonify, redirect, render_template, request,
                    session, url_for)
 from werkzeug.security import check_password_hash
 
@@ -119,7 +119,7 @@ def add_user():
     except core.VpnError as e:
         flash(str(e), "error")
         return redirect(url_for("index"))
-    flash("Создан пользователь %s" % u["name"], "ok")
+    flash("Устройство %s добавлено" % u["name"], "ok")
     return redirect(url_for("user", name=u["name"]))
 
 
@@ -219,12 +219,27 @@ def guide(name, model):
                            wg_addr=core.wg_address(st, u) if u["proto"] == "wireguard" else None)
 
 
+@app.route("/users/<name>/title", methods=["POST"])
+@login_required
+def set_title(name):
+    try:
+        title = core.set_title(name, request.form.get("title", ""))
+    except core.VpnError as e:
+        return jsonify(ok=False, error=str(e)), 400
+    return jsonify(ok=True, title=title)
+
+
+@app.template_filter("dn")
+def display_name(u):
+    return u.get("title") or u["name"]
+
+
 @app.route("/users/<name>/delete", methods=["POST"])
 @login_required
 def delete_user(name):
     try:
         core.delete_user(name)
-        flash("Пользователь %s удалён, доступ отозван" % name, "ok")
+        flash("Устройство %s удалено, доступ отозван" % name, "ok")
     except core.VpnError as e:
         flash(str(e), "error")
     return redirect(url_for("index"))

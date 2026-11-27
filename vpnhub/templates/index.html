@@ -13,7 +13,7 @@
 </section>
 
 <section class="card">
-  <h2>Добавить</h2>
+  <h2>Добавить устройство</h2>
   <form method="post" action="{{ url_for('add_user') }}" class="grid" id="addform">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <label>Имя <input name="name" required pattern="[A-Za-z0-9_\-]{1,32}" placeholder="cudy-obj1" title="латиница, цифры, - и _"></label>
@@ -24,7 +24,7 @@
     </label>
     <label>Тип
       <select name="kind" id="kind">
-        <option value="client">Клиент (ПК, телефон)</option>
+        <option value="client">Компьютер / телефон</option>
         <option value="router">Роутер (доступ к его LAN)</option>
       </select>
     </label>
@@ -32,33 +32,69 @@
     <label class="f-nat check" title="Одинаковая LAN у многих роутеров: сервер выдаст этому роутеру уникальную подсеть 10.100.N.0/24"><input type="checkbox" name="nat" value="1" checked> NAT: такая же сеть, как у других роутеров</label>
     <label class="f-pass">Пароль <input name="password" placeholder="пусто — сгенерировать"></label>
     <label class="f-full check"><input type="checkbox" name="full_tunnel" value="1"> Весь трафик через VPN</label>
-    <button class="primary">Создать</button>
+    <button class="primary">Добавить</button>
   </form>
 </section>
 
+{% set routers = st.users|selectattr('kind', 'equalto', 'router')|list %}
+{% set clients = st.users|rejectattr('kind', 'equalto', 'router')|list %}
+
+{% macro name_cell(u) -%}
+  <td class="namecell"><a href="{{ url_for('user', name=u.name) }}" class="uname" data-name="{{ u.name }}"
+      title="Клик — открыть, двойной клик — переименовать">{{ u|dn }}</a>{% if u.title %}<small class="muted tech"> {{ u.name }}</small>{% endif %}</td>
+{%- endmacro %}
+{% macro status_cell(o) -%}
+  <td>{% if o %}<span class="on">● online</span> <small class="muted">{{ o.addr }}</small>{% else %}<span class="muted">offline</span>{% endif %}</td>
+{%- endmacro %}
+
 <section class="card">
-  <h2>Пользователи <small class="muted">{{ st.users|length }}</small></h2>
-  {% if st.users %}
+  <h2>Устройства <small class="muted">{{ st.users|length }}</small></h2>
+  {% if not st.users %}
+    <p class="muted">Пока нет устройств. Добавьте роутер (например «＋ Роутер Cudy») и компьютер, с которого будете подключаться.</p>
+  {% endif %}
+
+  {% if routers %}
+  <h3>Роутеры <small class="muted">{{ routers|length }}</small></h3>
   <div class="tablewrap">
-  <table>
-    <thead><tr><th>Имя</th><th>Протокол</th><th>Тип</th><th>VPN-IP</th><th>Статус</th></tr></thead>
+  <table class="devices">
+    <thead><tr><th>Имя</th><th>Протокол</th><th>Сеть на объекте</th><th>Через VPN</th><th>Статус</th></tr></thead>
     <tbody>
-    {% for u in st.users %}
+    {% for u in routers %}
       {% set o = online.get(u.name) %}
       <tr>
-        <td><a href="{{ url_for('user', name=u.name) }}">{{ u.name }}</a></td>
+        {{ name_cell(u) }}
         <td><span class="tag {{ u.proto }}">{{ PROTOS[u.proto] }}</span></td>
-        <td>{% if u.kind == 'router' and u.nat %}Роутер · <code>{{ u.lan }}</code> → <code>{{ u.vnet }}</code> <span class="tag nat">NAT</span>{% elif u.kind == 'router' %}Роутер · <code>{{ u.lan }}</code>{% else %}Клиент{% if u.full_tunnel %} · весь трафик{% endif %}{% endif %}</td>
-        <td><code>{{ (o.vip if o else None) or u.ip or '—' }}</code></td>
-        <td>{% if o %}<span class="on">● online</span> <small class="muted">{{ o.addr }}</small>{% else %}<span class="muted">offline</span>{% endif %}</td>
+        <td><code>{{ u.lan }}</code></td>
+        <td>{% if u.nat %}<code>{{ u.vnet }}</code> <span class="tag nat">NAT</span>{% else %}<code>{{ u.lan }}</code>{% endif %}</td>
+        {{ status_cell(o) }}
       </tr>
     {% endfor %}
     </tbody>
   </table>
   </div>
-  {% else %}
-    <p class="muted">Пока никого нет. Создайте роутер (например Cudy LT300 по WireGuard) и клиента для своего ПК.</p>
   {% endif %}
+
+  {% if clients %}
+  <h3>Компьютеры и телефоны <small class="muted">{{ clients|length }}</small></h3>
+  <div class="tablewrap">
+  <table class="devices">
+    <thead><tr><th>Имя</th><th>Протокол</th><th>Трафик</th><th>VPN-IP</th><th>Статус</th></tr></thead>
+    <tbody>
+    {% for u in clients %}
+      {% set o = online.get(u.name) %}
+      <tr>
+        {{ name_cell(u) }}
+        <td><span class="tag {{ u.proto }}">{{ PROTOS[u.proto] }}</span></td>
+        <td>{{ 'весь через VPN' if u.full_tunnel else 'только к объектам' }}</td>
+        <td><code>{{ (o.vip if o else None) or u.ip or '—' }}</code></td>
+        {{ status_cell(o) }}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+  {% if st.users %}<p class="muted small">Двойной клик по имени — переименовать (Enter — сохранить, Esc — отмена). Меняется только отображаемое имя: конфиги и подключения не затрагиваются.</p>{% endif %}
 </section>
 
 <script>
@@ -73,6 +109,50 @@
     f.querySelector('.f-full').style.display = (!ppp && !router) ? '' : 'none';
   }
   proto.onchange = kind.onchange = upd; upd();
+
+  // клик — открыть устройство (с задержкой), двойной клик — переименовать
+  var csrf = '{{ csrf }}';
+  document.querySelectorAll('a.uname').forEach(function (a) {
+    var timer = null;
+    a.addEventListener('click', function (e) {
+      e.preventDefault();
+      if (timer) return;
+      timer = setTimeout(function () { timer = null; location.href = a.href; }, 280);
+    });
+    a.addEventListener('dblclick', function (e) {
+      e.preventDefault();
+      clearTimeout(timer); timer = null;
+      edit(a);
+    });
+  });
+
+  function edit(a) {
+    var old = a.textContent, input = document.createElement('input');
+    input.value = old; input.maxLength = 64; input.className = 'rename';
+    a.style.display = 'none';
+    a.parentNode.insertBefore(input, a);
+    input.focus(); input.select();
+    var done = false;
+    function finish(save) {
+      if (done) return; done = true;
+      var val = input.value.trim();
+      if (!save || val === old) { input.remove(); a.style.display = ''; return; }
+      var body = new URLSearchParams({ csrf: csrf, title: val });
+      fetch('/users/' + encodeURIComponent(a.dataset.name) + '/title', { method: 'POST', body: body, credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (!j.ok) throw new Error(j.error || 'Ошибка');
+          a.textContent = j.title;
+        })
+        .catch(function (err) { alert('Не удалось переименовать: ' + err.message); })
+        .finally(function () { input.remove(); a.style.display = ''; });
+    }
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      if (e.key === 'Escape') finish(false);
+    });
+    input.addEventListener('blur', function () { finish(true); });
+  }
 })();
 </script>
 {% endblock %}

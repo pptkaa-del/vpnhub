@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% block title %}{{ u.name }} — vpnhub{% endblock %}
+{% block title %}{{ u|dn }} — vpnhub{% endblock %}
 {% block content %}
-<p><a href="{{ url_for('index') }}">← Все пользователи</a></p>
+<p><a href="{{ url_for('index') }}">← Все устройства</a></p>
 <section class="card">
-  <h2>{{ u.name }} <span class="tag {{ u.proto }}">{{ PROTOS[u.proto] }}</span>
+  <h2>{{ u|dn }}{% if u.title %} <small class="muted">({{ u.name }})</small>{% endif %} <span class="tag {{ u.proto }}">{{ PROTOS[u.proto] }}</span>
     {% if online %}<span class="on">● online</span>{% else %}<span class="muted small">offline</span>{% endif %}</h2>
   <dl class="kv">
-    <dt>Тип</dt><dd>{% if u.kind == 'router' %}Роутер, LAN <code>{{ u.lan }}</code>{% else %}Клиент{% if u.full_tunnel %}, весь трафик через VPN{% endif %}{% endif %}</dd>
+    <dt>Тип</dt><dd>{% if u.kind == 'router' %}Роутер, LAN <code>{{ u.lan }}</code>{% else %}Компьютер / телефон{% if u.full_tunnel %}, весь трафик через VPN{% endif %}{% endif %}</dd>
     {% if u.ip %}<dt>VPN-IP</dt><dd><code>{{ u.ip }}</code></dd>{% endif %}
     {% if online %}<dt>Подключён с</dt><dd>{{ online.addr or '—' }} · {{ online.since }}</dd>{% endif %}
     <dt>Создан</dt><dd>{{ u.created|dt }}</dd>

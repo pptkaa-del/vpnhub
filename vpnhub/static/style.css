@@ -114,3 +114,6 @@ summary { cursor: pointer; color: var(--accent); }
 .hl { outline: 2px solid #e11d48; outline-offset: 2px; }
 .mn { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: #e11d48; color: #fff; font-size: 12px; font-weight: 700; flex: none; }
 table.legend td:first-child { width: 34px; }
+input.rename { padding: 3px 6px; font-size: 14px; width: 200px; }
+.namecell .tech { font-family: ui-monospace, Consolas, monospace; font-size: 11px; }
+table.devices td:first-child { min-width: 180px; }

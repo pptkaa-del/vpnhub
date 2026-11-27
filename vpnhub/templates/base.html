@@ -11,7 +11,7 @@
 <header class="top">
   <a class="brand" href="{{ url_for('index') }}">vpnhub</a>
   <nav>
-    <a href="{{ url_for('index') }}" class="{{ 'on' if request.endpoint in ('index','user') }}">Пользователи</a>
+    <a href="{{ url_for('index') }}" class="{{ 'on' if request.endpoint in ('index','user') }}">Устройства</a>
     <a href="{{ url_for('guides') }}" class="{{ 'on' if request.endpoint in ('guides','guide') }}">Инструкции</a>
     <a href="{{ url_for('settings') }}" class="{{ 'on' if request.endpoint == 'settings' }}">Настройки</a>
     <form method="post" action="{{ url_for('logout') }}" class="inline">

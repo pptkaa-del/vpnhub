@@ -26,10 +26,10 @@
   </div>
 {%- endmacro %}
 
-<p><a href="{{ url_for('user', name=u.name) }}">← {{ u.name }}</a> · <a href="{{ url_for('guides') }}">Все инструкции</a></p>
+<p><a href="{{ url_for('user', name=u.name) }}">← {{ u|dn }}</a> · <a href="{{ url_for('guides') }}">Все инструкции</a></p>
 
 <section class="card">
-  <h2>{{ model_title }}: {{ u.name }} <span class="tag {{ u.proto }}">{{ PROTOS[u.proto] }}</span>
+  <h2>{{ model_title }}: {{ u|dn }} <span class="tag {{ u.proto }}">{{ PROTOS[u.proto] }}</span>
     {% if online %}<span class="on">● online</span>{% else %}<span class="muted small">ещё не подключён</span>{% endif %}</h2>
   <dl class="kv">
     <dt>Сервер</dt><dd><code>{{ s.endpoint }}</code></dd>

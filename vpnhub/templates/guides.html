@@ -32,7 +32,7 @@
   {% if routers %}
   <div class="tablewrap"><table>
     {% for u in routers %}
-    <tr><td><a href="{{ url_for('user', name=u.name) }}">{{ u.name }}</a></td>
+    <tr><td><a href="{{ url_for('user', name=u.name) }}">{{ u|dn }}</a></td>
       <td><span class="tag {{ u.proto }}">{{ PROTOS[u.proto] }}</span></td>
       <td><code>{{ u.lan }}</code></td>
       <td>{% for key, m in GUIDE_MODELS.items() if u.proto in m[1] %}<a href="{{ url_for('guide', name=u.name, model=key) }}">{{ m[0].split(' (')[0] }}</a>{{ ' · ' if not loop.last }}{% endfor %}</td></tr>
