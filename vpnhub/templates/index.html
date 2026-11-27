@@ -42,6 +42,7 @@
 {% macro name_cell(u) -%}
   <td class="namecell"><a href="{{ url_for('user', name=u.name) }}" class="uname" data-name="{{ u.name }}"
       title="Клик — открыть, двойной клик — переименовать">{{ u|dn }}</a></td>
+  <td class="dlcell">{% if u.proto == 'openvpn' %}<a class="btn small" href="{{ url_for('download', name=u.name, kind='ovpn') }}" title="Скачать {{ u.name }}.ovpn">⬇ .ovpn</a>{% elif u.proto == 'wireguard' %}<a class="btn small" href="{{ url_for('download', name=u.name, kind='conf') }}" title="Скачать {{ u.name }}.conf">⬇ .conf</a>{% else %}<a class="btn small" href="{{ url_for('user', name=u.name) }}" title="Логин, пароль{{ ' и PSK' if u.proto == 'l2tp' }}">🔑 логин</a>{% endif %}</td>
 {%- endmacro %}
 {% macro status_cell(o) -%}
   <td>{% if o %}<span class="on">● online</span> <small class="muted">{{ o.addr }}</small>{% else %}<span class="muted">offline</span>{% endif %}</td>
@@ -57,7 +58,7 @@
   <h3>Роутеры <small class="muted">{{ routers|length }}</small></h3>
   <div class="tablewrap">
   <table class="devices">
-    <thead><tr><th>Имя</th><th>Протокол</th><th>Сеть на объекте</th><th>Через VPN</th><th>Статус</th></tr></thead>
+    <thead><tr><th>Имя</th><th>Конфиг</th><th>Протокол</th><th>Сеть на объекте</th><th>Через VPN</th><th>Статус</th></tr></thead>
     <tbody>
     {% for u in routers %}
       {% set o = online.get(u.name) %}
@@ -78,7 +79,7 @@
   <h3>Компьютеры и телефоны <small class="muted">{{ clients|length }}</small></h3>
   <div class="tablewrap">
   <table class="devices">
-    <thead><tr><th>Имя</th><th>Протокол</th><th>Трафик</th><th>VPN-IP</th><th>Статус</th></tr></thead>
+    <thead><tr><th>Имя</th><th>Конфиг</th><th>Протокол</th><th>Трафик</th><th>VPN-IP</th><th>Статус</th></tr></thead>
     <tbody>
     {% for u in clients %}
       {% set o = online.get(u.name) %}
