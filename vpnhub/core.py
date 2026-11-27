@@ -370,7 +370,9 @@ def render_openvpn_server(st):
         "data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-256-CBC",
         "data-ciphers-fallback AES-256-CBC",
         "auth SHA256", "tls-version-min 1.2",
-        "client-config-dir ccd", "client-to-client",
+        # без client-to-client: трафик между клиентами идёт через ядро,
+        # и firewall решает, кому можно (параметр «Полный туннель»)
+        "client-config-dir ccd",
         "keepalive 10 60", "persist-key", "persist-tun",
         "user nobody", "group %s" % group,
         "status %s 10" % OVPN_STATUS, "status-version 2",
@@ -394,6 +396,9 @@ def render_openvpn_server(st):
 
 def render_ccd(st, u):
     lines = []
+    if u.get("ip"):
+        # постоянный адрес — чтобы к компьютеру можно было подключаться по IP
+        lines.append("ifconfig-push %s %s" % (u["ip"], net_of(st, "openvpn").netmask))
     if u["kind"] == "router":
         n = ipaddress.ip_network(u["lan"])
         lines.append("iroute %s" % mask_pair(u["lan"]))
@@ -844,6 +849,7 @@ def apply_firewall(st):
         _ipt("-A", "VPNHUB-IN", "-p", "tcp", "--dport", panel, "-j", "ACCEPT")
 
     _ipt("-A", "VPNHUB-FWD", "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED", "-j", "ACCEPT")
+    _apply_peer_rules(st)
     for iface in ("tun+", "wg+", "ppp+"):
         _ipt("-A", "VPNHUB-FWD", "-i", iface, "-j", "ACCEPT")
     for n in vpn_nets:
@@ -866,6 +872,48 @@ def apply_firewall(st):
         # источник → адрес сервера в туннеле: роутеру не нужны маршруты обратно
         _ipt("-I", "VPNHUB-NAT", "1", "-m", "mark", "--mark", mark, "-j", "MASQUERADE", table="nat")
     _sync_nat_rules(st)
+
+
+def _apply_peer_rules(st):
+    """«Полный туннель»: компьютеры с флагом peer_access видят друг друга,
+    остальные компьютеры изолированы от других компьютеров (роутеры доступны всем).
+
+    VPNHUB-FWD:  -s <компьютер> → VPNHUB-PEER (с флагом) или VPNHUB-ISO (без)
+    VPNHUB-PEER: DROP к компьютерам без флага
+    VPNHUB-ISO:  DROP ко всем компьютерам
+    """
+    clients = [u for u in st["users"] if u["kind"] == "client" and u.get("ip")]
+    _ipt("-N", "VPNHUB-PEER", check=False)
+    _ipt("-F", "VPNHUB-PEER")
+    _ipt("-N", "VPNHUB-ISO", check=False)
+    _ipt("-F", "VPNHUB-ISO")
+    for d in clients:
+        _ipt("-A", "VPNHUB-ISO", "-d", d["ip"], "-j", "DROP")
+        if not d.get("peer_access"):
+            _ipt("-A", "VPNHUB-PEER", "-d", d["ip"], "-j", "DROP")
+    for c in clients:
+        _ipt("-A", "VPNHUB-FWD", "-s", c["ip"], "-j", "VPNHUB-PEER" if c.get("peer_access") else "VPNHUB-ISO")
+
+
+def peer_list(st, exclude=None):
+    """Компьютеры с «Полным туннелем» — к ним можно подключаться по VPN-IP."""
+    return [u for u in st["users"] if u["kind"] == "client" and u.get("peer_access")
+            and u.get("ip") and u["name"] != exclude]
+
+
+def set_peer_access(name, on):
+    with locked():
+        st = load()
+        u = get_user(st, name)
+        if u["kind"] != "client":
+            raise VpnError("«Полный туннель» — параметр для компьютеров и телефонов")
+        if on:
+            u["peer_access"] = True
+        else:
+            u.pop("peer_access", None)
+        save(st)
+        apply_firewall(st)
+        return bool(on)
 
 
 def _sync_nat_rules(st):
@@ -993,6 +1041,12 @@ def _remove_nat(u):
 def apply(st):
     """Перегенерировать все конфиги из state и применить изменения."""
     en = enabled(st)
+    # миграция: у OpenVPN-устройств основного экземпляра теперь постоянный IP
+    missing = [u for u in users(st, "openvpn") if not u.get("nat") and not u.get("ip")]
+    for u in missing:
+        u["ip"] = alloc_ip(st, "openvpn")
+    if missing:
+        save(st)
     if "openvpn" in en:
         changed = write(OVPN + "/server.conf", render_openvpn_server(st))
         ccd = OVPN + "/ccd"
@@ -1134,7 +1188,7 @@ def ipsec_unit():
 
 # ------------------------------------------------------------------ users ---
 def add_user(name, proto, kind="client", lan=None, full_tunnel=False, password=None, model=None,
-             nat=False):
+             nat=False, peer_access=False):
     with locked():
         st = load()
         if not NAME_RE.match(name or ""):
@@ -1149,6 +1203,8 @@ def add_user(name, proto, kind="client", lan=None, full_tunnel=False, password=N
             raise VpnError("Тип: client или router")
         u = {"name": name, "proto": proto, "kind": kind, "created": int(time.time()),
              "full_tunnel": bool(full_tunnel) and kind == "client"}
+        if peer_access and kind == "client":
+            u["peer_access"] = True
         if model:
             u["model"] = model
         if kind == "router":
@@ -1169,6 +1225,8 @@ def add_user(name, proto, kind="client", lan=None, full_tunnel=False, password=N
                 if os.path.exists(p):
                     os.unlink(p)
             _easyrsa("build-client-full", name, "nopass")
+            if not u.get("nat"):
+                u["ip"] = alloc_ip(st, proto)
         elif proto == "wireguard":
             if u.get("nat"):
                 u["ip"] = str(_pool_net(st, "wg_pool", u["nat_id"], 30).network_address + 2)

@@ -12,7 +12,7 @@ for u in $(systemctl list-units --all --plain --no-legend "openvpn-server@vr*" "
   systemctl disable --now "$u" 2>/dev/null
 done
 ip rule show | awk -F: '$1>10000 && $1<10255 {print $1}' | while read -r p; do ip rule del priority "$p"; done
-for spec in "filter INPUT VPNHUB-IN" "filter FORWARD VPNHUB-FWD" "nat POSTROUTING VPNHUB-NAT" "mangle FORWARD VPNHUB-MSS" "mangle PREROUTING VPNHUB-MARK" "nat PREROUTING VPNHUB-DNAT"; do
+for spec in "filter INPUT VPNHUB-IN" "filter FORWARD VPNHUB-FWD" "nat POSTROUTING VPNHUB-NAT" "mangle FORWARD VPNHUB-MSS" "mangle PREROUTING VPNHUB-MARK" "nat PREROUTING VPNHUB-DNAT" "filter FORWARD VPNHUB-PEER" "filter FORWARD VPNHUB-ISO"; do
   set -- $spec
   iptables -t "$1" -D "$2" -j "$3" 2>/dev/null
   iptables -t "$1" -F "$3" 2>/dev/null

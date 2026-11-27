@@ -31,7 +31,8 @@
     <label class="f-lan">LAN-подсеть роутера <input name="lan" placeholder="192.168.50.0/24"></label>
     <label class="f-nat check" title="Одинаковая LAN у многих роутеров: сервер выдаст этому роутеру уникальную подсеть 10.100.N.0/24"><input type="checkbox" name="nat" value="1" checked> NAT: такая же сеть, как у других роутеров</label>
     <label class="f-pass">Пароль <input name="password" placeholder="пусто — сгенерировать"></label>
-    <label class="f-full check"><input type="checkbox" name="full_tunnel" value="1"> Весь трафик через VPN</label>
+    <label class="f-peer check" title="Компьютеры с полным туннелем видят друг друга (RDP, общие папки, ping)"><input type="checkbox" name="peer_access" value="1"> Полный туннель: связь с другими компьютерами</label>
+    <label class="f-full check" title="Весь интернет этого устройства пойдёт через сервер"><input type="checkbox" name="full_tunnel" value="1"> Весь интернет через VPN</label>
     <button class="primary">Добавить</button>
   </form>
 </section>
@@ -80,14 +81,14 @@
   <h3>Компьютеры и телефоны <small class="muted">{{ clients|length }}</small></h3>
   <div class="tablewrap">
   <table class="devices">
-    <thead><tr><th>Имя</th><th>Конфиг</th><th>Протокол</th><th>Трафик</th><th>VPN-IP</th><th>Статус</th></tr></thead>
+    <thead><tr><th>Имя</th><th>Конфиг</th><th>Протокол</th><th>Доступ</th><th>VPN-IP</th><th>Статус</th></tr></thead>
     <tbody>
     {% for u in clients %}
       {% set o = online.get(u.name) %}
       <tr>
         {{ name_cell(u) }}
         <td><span class="tag {{ u.proto }}">{{ PROTOS[u.proto] }}</span></td>
-        <td>{{ 'весь через VPN' if u.full_tunnel else 'только к объектам' }}</td>
+        <td>{% if u.peer_access %}<span class="tag peer">полный туннель</span> {% endif %}{{ 'весь интернет через VPN' if u.full_tunnel else 'к объектам' }}</td>
         <td><code>{{ (o.vip if o else None) or u.ip or '—' }}</code></td>
         {{ status_cell(u, o) }}
       </tr>
@@ -109,6 +110,7 @@
     f.querySelector('.f-nat').style.display = router ? '' : 'none';
     f.querySelector('.f-pass').style.display = ppp ? '' : 'none';
     f.querySelector('.f-full').style.display = (!ppp && !router) ? '' : 'none';
+    f.querySelector('.f-peer').style.display = router ? 'none' : '';
   }
   proto.onchange = kind.onchange = upd; upd();
 

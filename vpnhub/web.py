@@ -116,7 +116,8 @@ def add_user():
                           lan=f.get("lan", "").strip() or None,
                           full_tunnel=f.get("full_tunnel") == "1",
                           password=f.get("password", "").strip() or None,
-                          nat=kind == "router" and f.get("nat") == "1")
+                          nat=kind == "router" and f.get("nat") == "1",
+                          peer_access=kind == "client" and f.get("peer_access") == "1")
     except core.VpnError as e:
         flash(str(e), "error")
         return redirect(url_for("index"))
@@ -136,6 +137,7 @@ def user(name):
     if u["proto"] == "wireguard":
         conf = core.wg_client_config(st, u)
     return render_template("user.html", st=st, s=st["settings"], u=u, conf=conf,
+                           peers=core.peer_list(st, exclude=name),
                            online=core.online(st).get(name))
 
 
@@ -218,6 +220,18 @@ def guide(name, model):
                            lan_ip=core.router_lan_ip(u), online=core.online(st).get(name),
                            port=core.user_port(st, u), tunnel_net=core.tunnel_net(st, u),
                            wg_addr=core.wg_address(st, u) if u["proto"] == "wireguard" else None)
+
+
+@app.route("/users/<name>/peer", methods=["POST"])
+@login_required
+def set_peer(name):
+    on = request.form.get("on") == "1"
+    try:
+        core.set_peer_access(name, on)
+        flash("Полный туннель %s" % ("включён" if on else "выключен"), "ok")
+    except core.VpnError as e:
+        flash(str(e), "error")
+    return redirect(url_for("user", name=name))
 
 
 @app.route("/users/<name>/title", methods=["POST"])

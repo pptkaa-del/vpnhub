@@ -6,12 +6,40 @@
   <h2>{{ u|dn }}{% if u.title %} <small class="muted">({{ u.name }})</small>{% endif %} <span class="tag {{ u.proto }}">{{ PROTOS[u.proto] }}</span>
     {% if online %}<span class="on">● online</span>{% else %}<span class="muted small">offline</span>{% endif %}</h2>
   <dl class="kv">
-    <dt>Тип</dt><dd>{% if u.kind == 'router' %}Роутер, LAN <code>{{ u.lan }}</code>{% else %}Компьютер / телефон{% if u.full_tunnel %}, весь трафик через VPN{% endif %}{% endif %}</dd>
+    <dt>Тип</dt><dd>{% if u.kind == 'router' %}Роутер, LAN <code>{{ u.lan }}</code>{% else %}Компьютер / телефон{% if u.full_tunnel %}, весь интернет через VPN{% endif %}{% endif %}</dd>
     {% if u.ip %}<dt>VPN-IP</dt><dd><code>{{ u.ip }}</code></dd>{% endif %}
     {% if online %}<dt>Подключён с</dt><dd>{{ online.addr or '—' }} · {{ online.since }}</dd>{% endif %}
     <dt>Создан</dt><dd>{{ u.created|dt }}</dd>
   </dl>
 </section>
+
+{% if u.kind == 'client' %}
+<section class="card">
+  <h2>Полный туннель {% if u.peer_access %}<span class="tag peer">включён</span>{% else %}<span class="muted small">выключен</span>{% endif %}</h2>
+  <p>Компьютеры и телефоны с полным туннелем видят друг друга через VPN: удалённый рабочий стол (RDP), общие папки, ping, любые программы по IP.
+    Без него устройство видит только роутеры и камеры, а другие компьютеры до него не достучатся.</p>
+  <form method="post" action="{{ url_for('set_peer', name=u.name) }}" data-busy="{{ 'Выключаю…' if u.peer_access else 'Включаю…' }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="on" value="{{ '' if u.peer_access else '1' }}">
+    <button class="{{ '' if u.peer_access else 'primary' }}">{{ 'Выключить полный туннель' if u.peer_access else 'Включить полный туннель' }}</button>
+  </form>
+  {% if u.peer_access %}
+  <h3>Доступные компьютеры</h3>
+  {% if peers %}
+  <div class="tablewrap"><table>
+    <thead><tr><th>Устройство</th><th>Адрес для подключения</th><th>Пример (Windows)</th></tr></thead>
+    {% for p in peers %}
+    <tr><td><a href="{{ url_for('user', name=p.name) }}">{{ p|dn }}</a></td><td><code>{{ p.ip }}</code></td>
+      <td><code>mstsc /v:{{ p.ip }}</code> · <code>\\{{ p.ip }}</code></td></tr>
+    {% endfor %}
+  </table></div>
+  {% else %}
+  <p class="muted">Пока нет других компьютеров с полным туннелем — включите его на втором устройстве.</p>
+  {% endif %}
+  <p class="muted small">Связь работает только между устройствами, у которых полный туннель включён у обоих. Firewall самой Windows может блокировать входящие подключения (ping, RDP) из других сетей — разрешите их в «Брандмауэре Защитника Windows». OpenVPN-устройству после первого включения нужно переподключиться, чтобы получить постоянный адрес.</p>
+  {% endif %}
+</section>
+{% endif %}
 
 {% if u.nat %}
 {% set lan_base = u.lan.split('/')[0].rsplit('.', 1)[0] %}

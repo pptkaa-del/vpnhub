@@ -128,3 +128,4 @@ td.status { white-space: nowrap; }
 table tbody tr { transition: background-color .12s; }
 table tbody tr:hover { background-color: #f0f2f5; }
 @media (prefers-color-scheme: dark) { table tbody tr:hover { background-color: #232a33; } }
+.tag.peer { background: var(--l2tp); color: var(--l2tp-t); }
