@@ -124,3 +124,7 @@ button:disabled { opacity: .7; cursor: wait; }
 .btn.small { padding: 3px 10px; font-size: 13px; white-space: nowrap; }
 .dlcell { width: 1%; }
 td.status { white-space: nowrap; }
+/* подсветка строки таблицы при наведении */
+table tbody tr { transition: background-color .12s; }
+table tbody tr:hover { background-color: #f0f2f5; }
+@media (prefers-color-scheme: dark) { table tbody tr:hover { background-color: #232a33; } }
