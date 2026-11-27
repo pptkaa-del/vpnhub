@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Мастер Cudy — vpnhub{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('index') }}">← Все пользователи</a></p>
+<section class="card">
+  <h2>Подключить роутер Cudy</h2>
+  <p class="muted">LT300, LT400, LT500, WR-серии. Мастер создаст роутер в vpnhub и покажет пошаговую инструкцию с вашими данными.</p>
+  <form method="post" id="cudy">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+
+    <h3>1. Прошивка роутера</h3>
+    <div class="choices">
+      <label class="choice"><input type="radio" name="firmware" value="stock" {{ 'checked' if form.firmware == 'stock' }}>
+        <span><b>Стоковая Cudy</b><small>есть «VPN → OpenVPN Client» → протокол <b>OpenVPN</b></small></span></label>
+      <label class="choice"><input type="radio" name="firmware" value="openwrt" {{ 'checked' if form.firmware == 'openwrt' }}>
+        <span><b>OpenWrt</b><small>прошит OpenWrt → протокол <b>WireGuard</b> (быстрее), готовый скрипт настройки</small></span></label>
+    </div>
+
+    <h3>2. К чему нужен доступ</h3>
+    <div class="choices">
+      <label class="choice"><input type="radio" name="mode" value="lan" {{ 'checked' if form.mode == 'lan' }}>
+        <span><b>Вся сеть роутера</b><small>камера, веб-интерфейс роутера и все устройства за ним</small></span></label>
+      <label class="choice"><input type="radio" name="mode" value="device" {{ 'checked' if form.mode == 'device' }}>
+        <span><b>Одно устройство</b><small>если у вас дома такая же сеть (например 192.168.1.x) — маршрут только к одному IP</small></span></label>
+    </div>
+
+    <div class="grid" style="margin-top:12px">
+      <label>Имя роутера <input name="name" value="{{ form.name }}" required pattern="[A-Za-z0-9_\-]{1,32}"></label>
+      <label class="f-lan">LAN-подсеть Cudy <input name="lan" value="{{ form.lan }}" placeholder="192.168.1.0/24"></label>
+      <label class="f-dev">IP устройства (камеры) <input name="device_ip" value="{{ form.device_ip }}" placeholder="192.168.1.10"></label>
+    </div>
+    <p class="muted small f-lan">Подсеть = адрес роутера с «.0» на конце: роутер 192.168.1.1 → <code>192.168.1.0/24</code>. Можно ввести и адрес роутера (<code>192.168.1.1/24</code>) — панель исправит сама.</p>
+    <p class="muted small f-dev">IP устройство менять не нужно. Через VPN будет доступно только оно; веб-интерфейс роутера — нет.</p>
+    <p><button class="primary">Создать и показать инструкцию</button></p>
+  </form>
+</section>
+<script>
+(function () {
+  var f = document.getElementById('cudy');
+  function upd() {
+    var dev = f.querySelector('input[name=mode]:checked').value === 'device';
+    f.querySelectorAll('.f-lan').forEach(function (e) { e.style.display = dev ? 'none' : ''; });
+    f.querySelectorAll('.f-dev').forEach(function (e) { e.style.display = dev ? '' : 'none'; });
+  }
+  f.querySelectorAll('input[name=mode]').forEach(function (r) { r.onchange = upd; });
+  upd();
+})();
+</script>
+{% endblock %}

@@ -6,6 +6,12 @@
   {% endfor %}
 </section>
 
+<section class="card quick">
+  <h2>Быстрая настройка</h2>
+  <a class="btn primary" href="{{ url_for('cudy_wizard') }}">＋ Роутер Cudy</a>
+  <span class="muted small">LT300 / LT400 / LT500 — мастер с пошаговой инструкцией</span>
+</section>
+
 <section class="card">
   <h2>Добавить</h2>
   <form method="post" action="{{ url_for('add_user') }}" class="grid" id="addform">

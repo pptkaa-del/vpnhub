@@ -190,7 +190,8 @@ def port_busy(port, proto):
 # ------------------------------------------------------------- validation ---
 def validate_lan(st, lan, name=None):
     try:
-        n = ipaddress.ip_network(lan, strict=True)
+        # strict=False: «192.168.60.1/24» (адрес роутера) превращается в «192.168.60.0/24»
+        n = ipaddress.ip_network(lan, strict=False)
     except ValueError:
         raise VpnError("Неверная подсеть '%s'. Пример: 192.168.50.0/24" % lan)
     if n.version != 4 or not n.is_private or n.prefixlen < 8:
@@ -387,13 +388,80 @@ def render_wg_server(st):
     return "\n".join(lines)
 
 
+def wg_allowed(st, u):
+    if u.get("full_tunnel") and u["kind"] == "client":
+        return ["0.0.0.0/0"]
+    return all_vpn_nets(st) + router_lans(st, exclude=u["name"])
+
+
+def router_lan_ip(u):
+    """Предлагаемый IP роутера в его LAN (первый адрес) или None для /32."""
+    n = ipaddress.ip_network(u["lan"])
+    return str(next(n.hosts())) if n.prefixlen <= 30 else None
+
+
+def wg_openwrt_script(st, u):
+    """Готовый UCI-скрипт для OpenWrt (Cudy LT300 и др.) с ключами этого пользователя."""
+    s = st["settings"]
+    net = net_of(st, "wireguard")
+    peer = "network.@wireguard_vpnhub[-1]"
+    lines = [
+        "# vpnhub: WireGuard для %s — вставьте в SSH-сессию роутера (ssh root@<IP роутера>)" % u["name"],
+        "uci -q delete network.vpnhub",
+        "while uci -q delete network.@wireguard_vpnhub[0]; do :; done",
+        "uci set network.vpnhub=interface",
+        "uci set network.vpnhub.proto='wireguard'",
+        "uci set network.vpnhub.private_key='%s'" % u["wg_priv"],
+        "uci add_list network.vpnhub.addresses='%s/%d'" % (u["ip"], net.prefixlen),
+        "uci set network.vpnhub.mtu='1380'",
+        "uci add network wireguard_vpnhub",
+        "uci set %s.description='vpnhub'" % peer,
+        "uci set %s.public_key='%s'" % (peer, s["wireguard"]["public_key"]),
+        "uci set %s.preshared_key='%s'" % (peer, u["wg_psk"]),
+        "uci set %s.endpoint_host='%s'" % (peer, s["endpoint"]),
+        "uci set %s.endpoint_port='%d'" % (peer, s["wireguard"]["port"]),
+        "uci set %s.persistent_keepalive='25'" % peer,
+        "uci set %s.route_allowed_ips='1'" % peer,
+    ]
+    lines += ["uci add_list %s.allowed_ips='%s'" % (peer, a) for a in wg_allowed(st, u)]
+    lines += [
+        "# зона firewall vpn: доступ из VPN в LAN",
+        "while uci -q delete firewall.vpnhub_zone; do :; done",
+        "uci set firewall.vpnhub_zone=zone",
+        "uci set firewall.vpnhub_zone.name='vpn'",
+        "uci set firewall.vpnhub_zone.input='ACCEPT'",
+        "uci set firewall.vpnhub_zone.output='ACCEPT'",
+        "uci set firewall.vpnhub_zone.forward='ACCEPT'",
+        "uci add_list firewall.vpnhub_zone.network='vpnhub'",
+        "uci set firewall.vpnhub_f1=forwarding",
+        "uci set firewall.vpnhub_f1.src='vpn'",
+        "uci set firewall.vpnhub_f1.dest='lan'",
+        "uci set firewall.vpnhub_f2=forwarding",
+        "uci set firewall.vpnhub_f2.src='lan'",
+        "uci set firewall.vpnhub_f2.dest='vpn'",
+    ]
+    lan_ip = router_lan_ip(u)
+    if lan_ip:
+        n = ipaddress.ip_network(u["lan"])
+        lines += [
+            "# LAN роутера = %s (после применения роутер будет доступен по http://%s)" % (u["lan"], lan_ip),
+            "uci set network.lan.ipaddr='%s'" % lan_ip,
+            "uci set network.lan.netmask='%s'" % n.netmask,
+        ]
+    lines += [
+        "uci commit network",
+        "uci commit firewall",
+        "# при смене LAN-адреса SSH-сессия оборвётся — это нормально",
+        "/etc/init.d/firewall restart",
+        "/etc/init.d/network restart",
+    ]
+    return "\n".join(lines) + "\n"
+
+
 def wg_client_config(st, u):
     s = st["settings"]
     net = net_of(st, "wireguard")
-    if u.get("full_tunnel") and u["kind"] == "client":
-        allowed = ["0.0.0.0/0"]
-    else:
-        allowed = all_vpn_nets(st) + router_lans(st, exclude=u["name"])
+    allowed = wg_allowed(st, u)
     lines = [
         "[Interface]",
         "PrivateKey = %s" % u["wg_priv"],
@@ -752,7 +820,7 @@ def ipsec_unit():
 
 
 # ------------------------------------------------------------------ users ---
-def add_user(name, proto, kind="client", lan=None, full_tunnel=False, password=None):
+def add_user(name, proto, kind="client", lan=None, full_tunnel=False, password=None, model=None):
     with locked():
         st = load()
         if not NAME_RE.match(name or ""):
@@ -767,6 +835,8 @@ def add_user(name, proto, kind="client", lan=None, full_tunnel=False, password=N
             raise VpnError("Тип: client или router")
         u = {"name": name, "proto": proto, "kind": kind, "created": int(time.time()),
              "full_tunnel": bool(full_tunnel) and kind == "client"}
+        if model:
+            u["model"] = model
         if kind == "router":
             if not lan:
                 raise VpnError("Для роутера укажите LAN-подсеть")

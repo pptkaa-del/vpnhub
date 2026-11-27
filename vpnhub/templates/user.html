@@ -50,6 +50,10 @@
 {% if u.kind == 'router' %}
 <section class="card">
   <h2>Настройка роутера</h2>
+  {% if u.proto in ('openvpn', 'wireguard') %}
+  <p><a class="btn primary" href="{{ url_for('cudy_guide', name=u.name) }}">Инструкция для Cudy</a>
+    {% if u.proto == 'wireguard' %}<span class="muted small">— с готовым скриптом для OpenWrt</span>{% endif %}</p>
+  {% endif %}
   {% if u.proto == 'wireguard' %}
   <p><b>Cudy (LT300 и др.):</b> VPN → WireGuard → Client (или «VPN Client», протокол WireGuard) → загрузите <code>{{ u.name }}.conf</code> или заполните поля из конфига. Отключите «весь трафик через VPN» / Default route, если есть такой переключатель.</p>
   <p><b>OpenWrt / Teltonika RutOS:</b> Network → Interfaces → Add → WireGuard VPN, «Load configuration…» → вставьте конфиг; интерфейс в зону firewall с forwarding в lan.</p>

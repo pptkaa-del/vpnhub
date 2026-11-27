@@ -137,6 +137,49 @@ def user(name):
                            online=core.online(st).get(name))
 
 
+@app.route("/wizard/cudy", methods=["GET", "POST"])
+@login_required
+def cudy_wizard():
+    st = core.load()
+    s = st["settings"]
+    form = {"name": "cudy1", "firmware": "stock", "mode": "lan", "lan": "192.168.1.0/24", "device_ip": ""}
+    if request.method == "POST":
+        f = request.form
+        form.update({k: f.get(k, "").strip() for k in form})
+        try:
+            proto = "openvpn" if form["firmware"] == "stock" else "wireguard"
+            if proto not in s["enabled"]:
+                raise core.VpnError("%s отключён на сервере" % core.PROTOS[proto])
+            if form["mode"] == "device":
+                if not form["device_ip"]:
+                    raise core.VpnError("Укажите IP устройства, например 192.168.1.10")
+                lan = form["device_ip"].split("/")[0] + "/32"
+            else:
+                lan = form["lan"]
+            u = core.add_user(form["name"], proto, kind="router", lan=lan, model="cudy")
+        except core.VpnError as e:
+            flash(str(e), "error")
+            return render_template("cudy_wizard.html", s=s, form=form)
+        flash("Роутер Cudy %s создан — следуйте инструкции ниже" % u["name"], "ok")
+        return redirect(url_for("cudy_guide", name=u["name"]))
+    return render_template("cudy_wizard.html", s=s, form=form)
+
+
+@app.route("/users/<name>/cudy")
+@login_required
+def cudy_guide(name):
+    st = core.load()
+    try:
+        u = core.get_user(st, name)
+    except core.VpnError:
+        abort(404)
+    if u["kind"] != "router" or u["proto"] not in ("openvpn", "wireguard"):
+        abort(404)
+    script = core.wg_openwrt_script(st, u) if u["proto"] == "wireguard" else None
+    return render_template("cudy_guide.html", st=st, s=st["settings"], u=u, script=script,
+                           lan_ip=core.router_lan_ip(u), online=core.online(st).get(name))
+
+
 @app.route("/users/<name>/delete", methods=["POST"])
 @login_required
 def delete_user(name):
@@ -236,6 +279,12 @@ def apply_all():
     except core.VpnError as e:
         flash(str(e), "error")
     return redirect(url_for("settings"))
+
+
+@app.template_filter("netmask")
+def fmt_netmask(cidr):
+    import ipaddress
+    return str(ipaddress.ip_network(cidr).netmask)
 
 
 @app.template_filter("dt")
