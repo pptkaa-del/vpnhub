@@ -14,7 +14,7 @@
 
 <section class="card">
   <h2>Добавить устройство</h2>
-  <form method="post" action="{{ url_for('add_user') }}" class="grid" id="addform">
+  <form method="post" action="{{ url_for('add_user') }}" class="grid" id="addform" data-busy="Добавляю…">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <label>Имя <input name="name" required pattern="[A-Za-z0-9_\-]{1,32}" placeholder="cudy-obj1" title="латиница, цифры, - и _"></label>
     <label>Протокол

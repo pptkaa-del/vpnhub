@@ -117,3 +117,7 @@ table.legend td:first-child { width: 34px; }
 input.rename { padding: 3px 6px; font-size: 14px; width: 200px; }
 .namecell .tech { font-family: ui-monospace, Consolas, monospace; font-size: 11px; }
 table.devices td:first-child { min-width: 180px; }
+button:disabled { opacity: .7; cursor: wait; }
+.spinner { display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px;
+  border: 2px solid rgba(255,255,255,.4); border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

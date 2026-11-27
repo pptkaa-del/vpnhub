@@ -27,5 +27,33 @@
   {% endfor %}
   {% block content %}{% endblock %}
 </main>
+<script>
+// формы с data-busy: блокируем кнопку и показываем спиннер, пока сервер выполняет действие
+(function () {
+  document.querySelectorAll("form[data-busy]").forEach(function (f) {
+    f.addEventListener("submit", function (e) {
+      if (f.dataset.sending) { e.preventDefault(); return; }
+      f.dataset.sending = "1";
+      f.querySelectorAll("button").forEach(function (b) {
+        b.disabled = true;
+        if (b.classList.contains("primary")) {
+          b.dataset.label = b.innerHTML;
+          b.innerHTML = "<span class=\"spinner\"></span>" + f.dataset.busy;
+        }
+      });
+    });
+  });
+  // «Назад» в браузере возвращает страницу из кэша — снимаем блокировку
+  window.addEventListener("pageshow", function () {
+    document.querySelectorAll("form[data-busy]").forEach(function (f) {
+      delete f.dataset.sending;
+      f.querySelectorAll("button").forEach(function (b) {
+        b.disabled = false;
+        if (b.dataset.label) { b.innerHTML = b.dataset.label; delete b.dataset.label; }
+      });
+    });
+  });
+})();
+</script>
 </body>
 </html>
