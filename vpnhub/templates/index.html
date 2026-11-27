@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="services">
+  {% for sv in services %}
+    <div class="svc {{ 'up' if sv.active else 'down' }}"><span class="dot"></span>{{ sv.unit }}<small>{{ sv.state }}</small></div>
+  {% endfor %}
+</section>
+
+<section class="card">
+  <h2>Добавить</h2>
+  <form method="post" action="{{ url_for('add_user') }}" class="grid" id="addform">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Имя <input name="name" required pattern="[A-Za-z0-9_\-]{1,32}" placeholder="cudy-obj1" title="латиница, цифры, - и _"></label>
+    <label>Протокол
+      <select name="proto" id="proto">
+        {% for p in s.enabled %}<option value="{{ p }}">{{ PROTOS[p] }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Тип
+      <select name="kind" id="kind">
+        <option value="client">Клиент (ПК, телефон)</option>
+        <option value="router">Роутер (доступ к его LAN)</option>
+      </select>
+    </label>
+    <label class="f-lan">LAN-подсеть роутера <input name="lan" placeholder="192.168.50.0/24"></label>
+    <label class="f-pass">Пароль <input name="password" placeholder="пусто — сгенерировать"></label>
+    <label class="f-full check"><input type="checkbox" name="full_tunnel" value="1"> Весь трафик через VPN</label>
+    <button class="primary">Создать</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Пользователи <small class="muted">{{ st.users|length }}</small></h2>
+  {% if st.users %}
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Имя</th><th>Протокол</th><th>Тип</th><th>VPN-IP</th><th>Статус</th></tr></thead>
+    <tbody>
+    {% for u in st.users %}
+      {% set o = online.get(u.name) %}
+      <tr>
+        <td><a href="{{ url_for('user', name=u.name) }}">{{ u.name }}</a></td>
+        <td><span class="tag {{ u.proto }}">{{ PROTOS[u.proto] }}</span></td>
+        <td>{% if u.kind == 'router' %}Роутер · <code>{{ u.lan }}</code>{% else %}Клиент{% if u.full_tunnel %} · весь трафик{% endif %}{% endif %}</td>
+        <td><code>{{ (o.vip if o else None) or u.ip or '—' }}</code></td>
+        <td>{% if o %}<span class="on">● online</span> <small class="muted">{{ o.addr }}</small>{% else %}<span class="muted">offline</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+    <p class="muted">Пока никого нет. Создайте роутер (например Cudy LT300 по WireGuard) и клиента для своего ПК.</p>
+  {% endif %}
+</section>
+
+<script>
+(function () {
+  var proto = document.getElementById('proto'), kind = document.getElementById('kind'), f = document.getElementById('addform');
+  function upd() {
+    var ppp = proto.value === 'l2tp' || proto.value === 'pptp', router = kind.value === 'router';
+    f.querySelector('.f-lan').style.display = router ? '' : 'none';
+    f.querySelector('.f-lan input').required = router;
+    f.querySelector('.f-pass').style.display = ppp ? '' : 'none';
+    f.querySelector('.f-full').style.display = (!ppp && !router) ? '' : 'none';
+  }
+  proto.onchange = kind.onchange = upd; upd();
+})();
+</script>
+{% endblock %}

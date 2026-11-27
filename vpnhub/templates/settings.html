@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Настройки — vpnhub{% endblock %}
+{% block content %}
+<section class="card">
+  <h2>Сервер</h2>
+  <form method="post" class="grid">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="action" value="general">
+    <label>Адрес сервера для клиентов (IP или домен) <input name="endpoint" value="{{ s.endpoint }}" required></label>
+    <label class="check"><input type="checkbox" name="panel_vpn_only" value="1" {{ 'checked' if s.panel_vpn_only }}> Панель доступна только из VPN</label>
+    <button class="primary">Сохранить</button>
+  </form>
+  <p class="muted small">Включайте «только из VPN» после того, как проверите, что подключаетесь к VPN. Если доступ потерян — по SSH: <code>sudo vpnhub panel-public</code>.</p>
+</section>
+
+<section class="card">
+  <h2>Протоколы и порты</h2>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Протокол</th><th>Порт</th><th>VPN-подсеть</th></tr></thead>
+    <tbody>
+    {% for p in s.enabled %}
+      <tr><td><span class="tag {{ p }}">{{ PROTOS[p] }}</span></td>
+        <td><code>{% if p == 'openvpn' %}{{ s.openvpn.port }}/{{ s.openvpn.proto }}{% elif p == 'wireguard' %}{{ s.wireguard.port }}/udp{% elif p == 'l2tp' %}500, 4500/udp{% else %}1723/tcp + GRE{% endif %}</code></td>
+        <td><code>{{ s.nets[p] }}</code></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if 'l2tp' in s.enabled %}<p>L2TP/IPsec общий ключ (PSK): <code>{{ s.l2tp.psk }}</code></p>{% endif %}
+  <p class="muted small">Откройте эти порты в firewall панели хостера (если он есть).</p>
+</section>
+
+<section class="card">
+  <h2>Службы</h2>
+  <div class="tablewrap">
+  <table>
+    {% for sv in services %}
+    <tr><td><span class="svc-inline {{ 'up' if sv.active else 'down' }}">●</span> {{ sv.unit }}</td><td>{{ sv.state }}</td>
+      <td><form method="post" action="{{ url_for('restart', unit=sv.unit) }}" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><button>Перезапустить</button></form></td></tr>
+    {% endfor %}
+  </table>
+  </div>
+  <form method="post" action="{{ url_for('apply_all') }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button>Перегенерировать конфиги и firewall</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Пароль администратора</h2>
+  <form method="post" class="grid">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="action" value="password">
+    <label>Текущий <input type="password" name="current" required autocomplete="current-password"></label>
+    <label>Новый <input type="password" name="new" required minlength="8" autocomplete="new-password"></label>
+    <label>Ещё раз <input type="password" name="new2" required minlength="8" autocomplete="new-password"></label>
+    <button class="primary">Сменить</button>
+  </form>
+</section>
+{% endblock %}

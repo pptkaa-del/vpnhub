@@ -1,0 +1,243 @@
+"""vpnhub — веб-панель (Flask). Слушает 127.0.0.1:8001, снаружи — nginx с TLS."""
+import functools
+import hmac
+import secrets
+import subprocess
+import time
+
+from flask import (Flask, Response, abort, flash, redirect, render_template, request,
+                   session, url_for)
+from werkzeug.security import check_password_hash
+
+from . import core
+
+app = Flask(__name__)
+app.config.update(
+    SESSION_COOKIE_SECURE=True,
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    PERMANENT_SESSION_LIFETIME=12 * 3600,
+)
+try:
+    app.secret_key = core.load()["settings"]["secret_key"]
+except Exception:  # до инициализации
+    app.secret_key = secrets.token_hex(32)
+
+_fails = {}  # ip -> [count, first_ts]
+MAX_FAILS, BLOCK_SEC = 5, 600
+
+
+def client_ip():
+    return request.headers.get("X-Real-IP") or request.remote_addr
+
+
+@app.context_processor
+def inject():
+    if "csrf" not in session:
+        session["csrf"] = secrets.token_hex(16)
+    return {"csrf": session["csrf"], "PROTOS": core.PROTOS}
+
+
+@app.before_request
+def csrf_protect():
+    if request.method == "POST":
+        token = request.form.get("csrf", "")
+        if not hmac.compare_digest(token, session.get("csrf", "")):
+            abort(400, "CSRF token mismatch")
+
+
+def login_required(fn):
+    @functools.wraps(fn)
+    def wrapper(*a, **kw):
+        if not session.get("auth"):
+            return redirect(url_for("login", next=request.path))
+        return fn(*a, **kw)
+    return wrapper
+
+
+@app.after_request
+def headers(resp):
+    resp.headers["X-Frame-Options"] = "DENY"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+# ------------------------------------------------------------------- auth ---
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        ip = client_ip()
+        cnt, ts = _fails.get(ip, [0, time.time()])
+        if cnt >= MAX_FAILS and time.time() - ts < BLOCK_SEC:
+            flash("Слишком много попыток. Подождите 10 минут.", "error")
+            return render_template("login.html"), 429
+        st = core.load()
+        if (request.form.get("username") == "admin"
+                and check_password_hash(st["settings"]["admin_hash"], request.form.get("password", ""))):
+            _fails.pop(ip, None)
+            session.clear()
+            session["auth"] = True
+            session.permanent = True
+            nxt = request.args.get("next", "")
+            return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("index"))
+        if time.time() - ts > BLOCK_SEC:
+            cnt, ts = 0, time.time()
+        _fails[ip] = [cnt + 1, ts]
+        time.sleep(1)
+        flash("Неверный логин или пароль", "error")
+    return render_template("login.html")
+
+
+@app.route("/logout", methods=["POST"])
+def logout():
+    session.clear()
+    return redirect(url_for("login"))
+
+
+# -------------------------------------------------------------- dashboard ---
+@app.route("/")
+@login_required
+def index():
+    st = core.load()
+    return render_template("index.html", st=st, s=st["settings"], online=core.online(st),
+                           services=core.service_status(st))
+
+
+@app.route("/users", methods=["POST"])
+@login_required
+def add_user():
+    f = request.form
+    kind = f.get("kind", "client")
+    try:
+        u = core.add_user(f.get("name", "").strip(), f.get("proto", ""), kind=kind,
+                          lan=f.get("lan", "").strip() or None,
+                          full_tunnel=f.get("full_tunnel") == "1",
+                          password=f.get("password", "").strip() or None)
+    except core.VpnError as e:
+        flash(str(e), "error")
+        return redirect(url_for("index"))
+    flash("Создан пользователь %s" % u["name"], "ok")
+    return redirect(url_for("user", name=u["name"]))
+
+
+@app.route("/users/<name>")
+@login_required
+def user(name):
+    st = core.load()
+    try:
+        u = core.get_user(st, name)
+    except core.VpnError:
+        abort(404)
+    conf = None
+    if u["proto"] == "wireguard":
+        conf = core.wg_client_config(st, u)
+    return render_template("user.html", st=st, s=st["settings"], u=u, conf=conf,
+                           online=core.online(st).get(name))
+
+
+@app.route("/users/<name>/delete", methods=["POST"])
+@login_required
+def delete_user(name):
+    try:
+        core.delete_user(name)
+        flash("Пользователь %s удалён, доступ отозван" % name, "ok")
+    except core.VpnError as e:
+        flash(str(e), "error")
+    return redirect(url_for("index"))
+
+
+@app.route("/users/<name>/download/<kind>")
+@login_required
+def download(name, kind):
+    st = core.load()
+    try:
+        u = core.get_user(st, name)
+    except core.VpnError:
+        abort(404)
+    if u["proto"] == "openvpn" and kind == "ovpn":
+        data, fname, mime = core.openvpn_client_config(st, u), name + ".ovpn", "application/x-openvpn-profile"
+    elif u["proto"] == "openvpn" and kind == "bundle":
+        data, fname, mime = core.openvpn_bundle(st, u), name + ".tar.gz", "application/gzip"
+    elif u["proto"] == "wireguard" and kind == "conf":
+        data, fname, mime = core.wg_client_config(st, u), name + ".conf", "text/plain"
+    else:
+        abort(404)
+    return Response(data, mimetype=mime,
+                    headers={"Content-Disposition": 'attachment; filename="%s"' % fname})
+
+
+@app.route("/users/<name>/qr.svg")
+@login_required
+def qr(name):
+    st = core.load()
+    try:
+        u = core.get_user(st, name)
+    except core.VpnError:
+        abort(404)
+    if u["proto"] != "wireguard":
+        abort(404)
+    r = subprocess.run(["qrencode", "-t", "SVG", "-o", "-", "-m", "2"],
+                       input=core.wg_client_config(st, u).encode(), capture_output=True)
+    if r.returncode != 0:
+        abort(500)
+    return Response(r.stdout, mimetype="image/svg+xml")
+
+
+# --------------------------------------------------------------- settings ---
+@app.route("/settings", methods=["GET", "POST"])
+@login_required
+def settings():
+    if request.method == "POST":
+        f = request.form
+        action = f.get("action")
+        try:
+            if action == "password":
+                st = core.load()
+                if not check_password_hash(st["settings"]["admin_hash"], f.get("current", "")):
+                    raise core.VpnError("Текущий пароль неверен")
+                if f.get("new") != f.get("new2"):
+                    raise core.VpnError("Новые пароли не совпадают")
+                core.set_admin_password(f.get("new", ""))
+                flash("Пароль изменён", "ok")
+            elif action == "general":
+                endpoint = f.get("endpoint", "").strip()
+                if not endpoint or any(c in endpoint for c in " \"'<>\n"):
+                    raise core.VpnError("Укажите корректный IP или домен")
+                core.update_settings(endpoint=endpoint, panel_vpn_only=f.get("panel_vpn_only") == "1")
+                flash("Настройки сохранены. Конфиги клиентов с новым адресом нужно скачать заново.", "ok")
+        except core.VpnError as e:
+            flash(str(e), "error")
+        return redirect(url_for("settings"))
+    st = core.load()
+    return render_template("settings.html", st=st, s=st["settings"], services=core.service_status(st))
+
+
+@app.route("/service/<unit>/restart", methods=["POST"])
+@login_required
+def restart(unit):
+    st = core.load()
+    if unit not in core.services(st):
+        abort(404)
+    r = subprocess.run(["systemctl", "restart", unit], capture_output=True, text=True)
+    flash("%s перезапущен" % unit if r.returncode == 0 else "Ошибка: %s" % r.stderr.strip(),
+          "ok" if r.returncode == 0 else "error")
+    return redirect(request.referrer or url_for("index"))
+
+
+@app.route("/apply", methods=["POST"])
+@login_required
+def apply_all():
+    try:
+        with core.locked():
+            core.apply(core.load())
+        flash("Конфигурация применена", "ok")
+    except core.VpnError as e:
+        flash(str(e), "error")
+    return redirect(url_for("settings"))
+
+
+@app.template_filter("dt")
+def fmt_dt(ts):
+    return time.strftime("%d.%m.%Y", time.localtime(ts))

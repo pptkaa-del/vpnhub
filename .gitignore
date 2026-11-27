@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+*.key
+*.ovpn
+*.conf.local
+*.tar.gz

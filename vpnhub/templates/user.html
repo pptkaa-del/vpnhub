@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}{{ u.name }} — vpnhub{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('index') }}">← Все пользователи</a></p>
+<section class="card">
+  <h2>{{ u.name }} <span class="tag {{ u.proto }}">{{ PROTOS[u.proto] }}</span>
+    {% if online %}<span class="on">● online</span>{% else %}<span class="muted small">offline</span>{% endif %}</h2>
+  <dl class="kv">
+    <dt>Тип</dt><dd>{% if u.kind == 'router' %}Роутер, LAN <code>{{ u.lan }}</code>{% else %}Клиент{% if u.full_tunnel %}, весь трафик через VPN{% endif %}{% endif %}</dd>
+    {% if u.ip %}<dt>VPN-IP</dt><dd><code>{{ u.ip }}</code></dd>{% endif %}
+    {% if online %}<dt>Подключён с</dt><dd>{{ online.addr or '—' }} · {{ online.since }}</dd>{% endif %}
+    <dt>Создан</dt><dd>{{ u.created|dt }}</dd>
+  </dl>
+</section>
+
+{% if u.proto == 'openvpn' %}
+<section class="card">
+  <h2>Конфигурация OpenVPN</h2>
+  <p>
+    <a class="btn primary" href="{{ url_for('download', name=u.name, kind='ovpn') }}">Скачать {{ u.name }}.ovpn</a>
+    <a class="btn" href="{{ url_for('download', name=u.name, kind='bundle') }}">Файлы по отдельности (.tar.gz)</a>
+  </p>
+  <p class="muted">Архив содержит <code>ca.crt</code>, <code>{{ u.name }}.crt</code>, <code>{{ u.name }}.key</code>, <code>ta.key</code> — для роутеров, где сертификаты загружаются по одному (Teltonika, Keenetic). TLS-auth key direction = <b>1</b>.</p>
+</section>
+{% elif u.proto == 'wireguard' %}
+<section class="card">
+  <h2>Конфигурация WireGuard</h2>
+  <div class="wg">
+    <div>
+      <p><a class="btn primary" href="{{ url_for('download', name=u.name, kind='conf') }}">Скачать {{ u.name }}.conf</a></p>
+      <pre>{{ conf }}</pre>
+    </div>
+    {% if u.kind == 'client' %}<div class="qr"><img src="{{ url_for('qr', name=u.name) }}" alt="QR"><small class="muted">Сканируйте в приложении WireGuard</small></div>{% endif %}
+  </div>
+</section>
+{% else %}
+<section class="card">
+  <h2>Данные для подключения {{ PROTOS[u.proto] }}</h2>
+  <dl class="kv">
+    <dt>Сервер</dt><dd><code>{{ s.endpoint }}</code></dd>
+    <dt>Логин</dt><dd><code>{{ u.name }}</code></dd>
+    <dt>Пароль</dt><dd><code>{{ u.password }}</code></dd>
+    {% if u.proto == 'l2tp' %}<dt>Общий ключ (PSK)</dt><dd><code>{{ s.l2tp.psk }}</code></dd>{% endif %}
+    <dt>Аутентификация</dt><dd>MS-CHAP v2{% if u.proto == 'pptp' %}, шифрование MPPE-128{% endif %}</dd>
+  </dl>
+  {% if u.proto == 'pptp' %}<p class="flash error">PPTP небезопасен — используйте только если устройство не поддерживает другие протоколы.</p>{% endif %}
+</section>
+{% endif %}
+
+{% if u.kind == 'router' %}
+<section class="card">
+  <h2>Настройка роутера</h2>
+  {% if u.proto == 'wireguard' %}
+  <p><b>Cudy (LT300 и др.):</b> VPN → WireGuard → Client (или «VPN Client», протокол WireGuard) → загрузите <code>{{ u.name }}.conf</code> или заполните поля из конфига. Отключите «весь трафик через VPN» / Default route, если есть такой переключатель.</p>
+  <p><b>OpenWrt / Teltonika RutOS:</b> Network → Interfaces → Add → WireGuard VPN, «Load configuration…» → вставьте конфиг; интерфейс в зону firewall с forwarding в lan.</p>
+  <p><b>MikroTik (RouterOS 7):</b> /interface wireguard add; peers с Endpoint, AllowedIPs как в конфиге, persistent-keepalive=25s.</p>
+  {% elif u.proto == 'openvpn' %}
+  <p><b>Cudy:</b> VPN → OpenVPN Client → загрузите <code>{{ u.name }}.ovpn</code>.</p>
+  <p><b>Teltonika RUT950:</b> Services → VPN → OpenVPN → Client: TUN, TLS, сертификаты из архива, HMAC tls-auth, key direction 1.</p>
+  {% else %}
+  <p><b>Cudy / Keenetic / MikroTik:</b> VPN-клиент {{ PROTOS[u.proto] }}: сервер <code>{{ s.endpoint }}</code>, логин и пароль выше{% if u.proto == 'l2tp' %}, IPsec PSK{% endif %}. Галочку «использовать как шлюз по умолчанию» снимите.</p>
+  {% endif %}
+  <p class="muted">На роутере разрешите трафик из VPN в LAN (firewall), а LAN-подсеть роутера должна быть уникальной — не 192.168.1.0/24. Подробно: docs/ROUTERS.md.</p>
+</section>
+{% endif %}
+
+<section class="card danger">
+  <form method="post" action="{{ url_for('delete_user', name=u.name) }}" onsubmit="return confirm('Удалить {{ u.name }} и отозвать доступ?');">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="danger">Удалить и отозвать доступ</button>
+  </form>
+</section>
+{% endblock %}
