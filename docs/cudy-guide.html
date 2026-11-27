@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Cudy LT300 + vpnhub — что куда вставлять</title>
+<style>
+  @page { size: A4; margin: 14mm 14mm 16mm 14mm; }
+  :root { --accent:#0b5cad; --muted:#5b6470; --line:#d5dbe3; --soft:#f2f5f9; --warn:#b45309; --warnbg:#fff7e8; --ok:#146c43; --okbg:#ecf8f1; --mark:#e11d48; }
+  * { box-sizing:border-box; }
+  html { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  body { font-family:"Segoe UI",Arial,sans-serif; font-size:10.5pt; line-height:1.45; color:#1d232b; margin:0; background:#fff; }
+  h1 { font-size:21pt; color:var(--accent); margin:0 0 4px; }
+  h2 { font-size:14pt; color:var(--accent); margin:18px 0 8px; padding-bottom:3px; border-bottom:2px solid var(--accent); page-break-after:avoid; }
+  h3 { font-size:11pt; margin:12px 0 6px; page-break-after:avoid; }
+  p { margin:5px 0; } ol,ul { margin:5px 0; padding-left:20px; } li { margin:2px 0; }
+  code { font-family:Consolas,monospace; font-size:9.3pt; background:var(--soft); padding:0 3px; border-radius:3px; }
+  .sub { color:var(--muted); font-size:11pt; }
+  .note { color:var(--muted); font-size:9pt; }
+  .box { border-left:4px solid var(--accent); background:var(--soft); padding:6px 10px; margin:8px 0; border-radius:0 5px 5px 0; page-break-inside:avoid; }
+  .warn { border-color:var(--warn); background:var(--warnbg); }
+  .ok { border-color:var(--ok); background:var(--okbg); }
+  .box b:first-child { display:block; }
+
+  /* ---- mock screens ---- */
+  .screen { border:1px solid #b9c2cf; border-radius:7px; margin:8px 0 6px; overflow:hidden; page-break-inside:avoid; box-shadow:0 1px 3px rgba(0,0,0,.08); }
+  .bar { background:#e9edf2; padding:5px 10px; font-size:8.5pt; color:#44505c; display:flex; gap:8px; align-items:center; }
+  .bar .dots { display:flex; gap:4px; } .bar .dots i { width:8px; height:8px; border-radius:50%; background:#c3cad4; display:block; }
+  .bar .url { background:#fff; border-radius:4px; padding:1px 8px; flex:1; font-family:Consolas,monospace; }
+  .app { display:flex; min-height:60px; }
+  .side { width:30%; background:#2b3440; color:#cfd6df; font-size:8.8pt; padding:8px 0; }
+  .side div { padding:4px 12px; } .side .on { background:#3d4a59; color:#fff; font-weight:600; border-left:3px solid #4aa3ff; }
+  .side .sub2 { padding-left:24px; }
+  .main { flex:1; padding:10px 14px; background:#fff; font-size:9.3pt; }
+  .main .title { font-weight:600; font-size:10.5pt; margin-bottom:6px; }
+  .row { display:flex; align-items:center; gap:8px; margin:5px 0; position:relative; }
+  .row .lbl { width:36%; color:#44505c; }
+  .row .val { flex:1; border:1px solid #c7cfd9; border-radius:4px; padding:3px 7px; background:#fbfcfd; font-family:Consolas,monospace; font-size:8.8pt; min-height:22px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .row .val.sel::after { content:" ▾"; color:#8a94a0; }
+  .row .val.hl { border:2px solid var(--mark); background:#fff1f3; }
+  .tog { width:30px; height:16px; border-radius:8px; background:#c3cad4; position:relative; display:inline-block; }
+  .tog::after { content:""; position:absolute; top:2px; left:2px; width:12px; height:12px; border-radius:50%; background:#fff; }
+  .tog.on { background:#2e9e5b; } .tog.on::after { left:16px; }
+  .tog.hl { outline:2px solid var(--mark); outline-offset:2px; }
+  .btnm { display:inline-block; background:var(--accent); color:#fff; border-radius:4px; padding:3px 12px; font-size:8.8pt; }
+  .btnm.g { background:#e9edf2; color:#1d232b; border:1px solid #c7cfd9; }
+  .btnm.hl { outline:2px solid var(--mark); outline-offset:2px; }
+  .n { display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border-radius:50%; background:var(--mark); color:#fff; font-size:8.5pt; font-weight:700; flex:none; }
+  .legend { width:100%; border-collapse:collapse; font-size:9.3pt; margin:4px 0 10px; page-break-inside:avoid; }
+  .legend td { border:1px solid var(--line); padding:4px 7px; vertical-align:top; }
+  .legend td:first-child { width:28px; text-align:center; }
+  .legend td:nth-child(2) { width:34%; font-weight:600; }
+  .file { display:inline-flex; gap:6px; align-items:center; border:1px dashed #8a94a0; border-radius:4px; padding:2px 8px; font-family:Consolas,monospace; font-size:8.8pt; background:#fff; }
+  .flow { display:flex; align-items:center; gap:8px; margin:8px 0; font-size:9.3pt; flex-wrap:wrap; }
+  .flow .st { border:1px solid var(--line); border-radius:6px; padding:6px 10px; background:var(--soft); }
+  .flow .ar { color:var(--accent); font-weight:700; }
+  .pb { page-break-before:always; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  pre { font-family:Consolas,monospace; font-size:8.6pt; background:#1f2430; color:#e6e9ef; padding:7px 9px; border-radius:5px; white-space:pre-wrap; margin:6px 0; page-break-inside:avoid; }
+</style>
+</head>
+<body>
+
+<h1>Cudy LT300 + vpnhub: что куда вставлять</h1>
+<p class="sub">Подключение роутера Cudy к вашему VPN-серверу и доступ к камере/устройствам за ним с компьютера</p>
+<p class="note">Экраны на картинках — схемы. Названия и расположение полей в разных версиях прошивки Cudy отличаются, ориентируйтесь на смысл и на красные номера <span class="n">1</span>.</p>
+
+<div class="flow">
+  <div class="st"><b>1.</b> vpnhub: создать роутер</div><span class="ar">→</span>
+  <div class="st"><b>2.</b> Cudy: LAN</div><span class="ar">→</span>
+  <div class="st"><b>3.</b> Cudy: VPN-клиент</div><span class="ar">→</span>
+  <div class="st"><b>4.</b> ПК: WireGuard</div><span class="ar">→</span>
+  <div class="st"><b>5.</b> Проверка</div>
+</div>
+
+<div class="box"><b>Какой вариант ваш?</b>
+<b style="display:inline">Вариант A</b> — стоковая прошивка Cudy, в меню есть <i>VPN → OpenVPN Client</i> → протокол OpenVPN → <b style="display:inline">шаг 3A</b>.<br>
+<b style="display:inline">Вариант B</b> — на Cudy установлен OpenWrt → протокол WireGuard → <b style="display:inline">шаг 3B</b>.<br>
+Шаги 1, 2, 4 и 5 — общие для обоих вариантов.</div>
+
+<!-- ============================== STEP 1 ============================== -->
+<h2>Шаг 1. Создать роутер в панели vpnhub</h2>
+<p>Откройте <code>https://IP-сервера:8443</code> → <b>Пользователи</b> → <b>＋ Роутер Cudy</b>.</p>
+
+<div class="screen">
+  <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">https://203.0.113.10:8443/wizard/cudy</span></div>
+  <div class="main">
+    <div class="title">Подключить роутер Cudy</div>
+    <div class="row"><span class="lbl">1. Прошивка роутера</span><span class="val hl">◉ Стоковая Cudy (OpenVPN)   ○ OpenWrt (WireGuard)</span><span class="n">1</span></div>
+    <div class="row"><span class="lbl">2. К чему нужен доступ</span><span class="val hl">◉ Вся сеть роутера   ○ Одно устройство</span><span class="n">2</span></div>
+    <div class="row"><span class="lbl">Имя роутера</span><span class="val hl">cudy1</span><span class="n">3</span></div>
+    <div class="row"><span class="lbl">LAN-подсеть Cudy</span><span class="val hl">192.168.1.0/24</span><span class="n">4</span></div>
+    <div class="row"><span class="lbl"></span><span class="btnm hl">Создать и показать инструкцию</span><span class="n">5</span></div>
+  </div>
+</div>
+<table class="legend">
+  <tr><td><span class="n">1</span></td><td>Прошивка</td><td>Стоковая → OpenVPN. OpenWrt → WireGuard.</td></tr>
+  <tr><td><span class="n">2</span></td><td>Доступ</td><td><b>Вся сеть</b> — роутер, камера и всё за ним. <b>Одно устройство</b> — если у вас дома такая же сеть (192.168.1.x): тогда введите IP камеры, например <code>192.168.1.10</code>.</td></tr>
+  <tr><td><span class="n">3</span></td><td>Имя</td><td>Латиница и цифры: <code>cudy1</code>.</td></tr>
+  <tr><td><span class="n">4</span></td><td>LAN-подсеть</td><td>Сеть роутера с <b>.0</b> на конце: роутер <code>192.168.1.1</code> → <code>192.168.1.0/24</code>.</td></tr>
+  <tr><td><span class="n">5</span></td><td>Создать</td><td>Откроется инструкция с вашими данными и кнопкой скачивания конфига.</td></tr>
+</table>
+
+<!-- ============================== STEP 2 ============================== -->
+<h2>Шаг 2. LAN-адрес роутера Cudy</h2>
+<p>Адрес роутера должен совпадать с подсетью из шага 1 и со <b>шлюзом камеры</b>. Если камера настроена на шлюз <code>192.168.1.1</code> — у роутера должен быть именно этот адрес.</p>
+<div class="screen">
+  <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">http://192.168.10.1  (стоковый адрес Cudy)</span></div>
+  <div class="app">
+    <div class="side"><div>Status</div><div>Internet</div><div>Wireless</div><div class="on">Advanced Settings</div><div class="sub2 on">LAN</div><div class="sub2">DHCP Server</div><div>VPN</div><div>System</div></div>
+    <div class="main">
+      <div class="title">LAN</div>
+      <div class="row"><span class="lbl">IP Address</span><span class="val hl">192.168.1.1</span><span class="n">1</span></div>
+      <div class="row"><span class="lbl">Subnet Mask</span><span class="val hl sel">255.255.255.0</span><span class="n">2</span></div>
+      <div class="row"><span class="lbl"></span><span class="btnm hl">Save &amp; Apply</span><span class="n">3</span></div>
+    </div>
+  </div>
+</div>
+<table class="legend">
+  <tr><td><span class="n">1</span></td><td>IP Address</td><td>Первый адрес подсети: <code>192.168.1.1</code> (для подсети 192.168.60.0/24 — <code>192.168.60.1</code>).</td></tr>
+  <tr><td><span class="n">2</span></td><td>Subnet Mask</td><td><code>255.255.255.0</code></td></tr>
+  <tr><td><span class="n">3</span></td><td>Сохранить</td><td>После применения заходите на роутер по новому адресу: <code>http://192.168.1.1</code>.</td></tr>
+</table>
+
+<!-- ============================== STEP 3A ============================== -->
+<h2 class="pb">Шаг 3A. Стоковая прошивка: OpenVPN-клиент</h2>
+<p>В панели vpnhub на странице роутера нажмите <b>Скачать cudy1.ovpn</b>.</p>
+<div class="screen">
+  <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">http://192.168.1.1  →  VPN → OpenVPN Client</span></div>
+  <div class="app">
+    <div class="side"><div>Status</div><div>Internet</div><div>Wireless</div><div>Advanced Settings</div><div class="on">VPN</div><div class="sub2 on">OpenVPN Client</div><div>System</div></div>
+    <div class="main">
+      <div class="title">OpenVPN Client</div>
+      <div class="row"><span class="lbl">Enable</span><span class="tog on hl"></span><span class="n">1</span></div>
+      <div class="row"><span class="lbl">Configuration file</span><span class="file">📄 cudy1.ovpn</span><span class="btnm g hl">Browse / Upload</span><span class="n">2</span></div>
+      <div class="row"><span class="lbl">Username</span><span class="val hl"></span><span class="n">3</span></div>
+      <div class="row"><span class="lbl">Password</span><span class="val hl"></span><span class="n">3</span></div>
+      <div class="row"><span class="lbl">Default Gateway / All traffic</span><span class="tog hl"></span><span class="n">4</span></div>
+      <div class="row"><span class="lbl">NAT / Masquerade</span><span class="tog hl"></span><span class="n">5</span></div>
+      <div class="row"><span class="lbl">Allow LAN / Remote access</span><span class="tog on hl"></span><span class="n">6</span></div>
+      <div class="row"><span class="lbl"></span><span class="btnm hl">Save &amp; Apply</span><span class="n">7</span></div>
+      <div class="row"><span class="lbl">Status</span><span class="val">Connected</span></div>
+    </div>
+  </div>
+</div>
+<table class="legend">
+  <tr><td><span class="n">1</span></td><td>Enable</td><td>Включить.</td></tr>
+  <tr><td><span class="n">2</span></td><td>Configuration file</td><td>Загрузить файл <code>cudy1.ovpn</code> из панели vpnhub.</td></tr>
+  <tr><td><span class="n">3</span></td><td>Username / Password</td><td><b>Оставить пустыми</b> — подключение по сертификату внутри файла.</td></tr>
+  <tr><td><span class="n">4</span></td><td>Default Gateway</td><td><b>Выключить</b>, иначе весь интернет роутера пойдёт через сервер.</td></tr>
+  <tr><td><span class="n">5</span></td><td>NAT / Masquerade</td><td><b>Выключить</b> (если такой пункт есть).</td></tr>
+  <tr><td><span class="n">6</span></td><td>LAN / Remote access</td><td><b>Включить</b> (если есть) — разрешает доступ из VPN к устройствам.</td></tr>
+  <tr><td><span class="n">7</span></td><td>Сохранить</td><td>Через 10–30 с статус <b>Connected</b>, в панели vpnhub — <b>● online</b>.</td></tr>
+</table>
+<div class="box warn"><b>Файл не принимается?</b>В панели vpnhub нажмите «Файлы по отдельности (.tar.gz)» и загрузите по полям: CA → <code>ca.crt</code>, Certificate → <code>cudy1.crt</code>, Key → <code>cudy1.key</code>, TLS Auth → <code>ta.key</code>, Key direction → <b>1</b>, Protocol UDP, Port 1194, Cipher AES-256-CBC, Compression — нет.</div>
+
+<!-- ============================== STEP 3B ============================== -->
+<h2 class="pb">Шаг 3B. OpenWrt на Cudy: WireGuard</h2>
+<p><b>Самый простой путь — скрипт.</b> В панели vpnhub: страница роутера → <b>Cudy</b> (или <b>OpenWrt</b>) → <b>Копировать</b>. На ПК: PowerShell → <code>ssh root@192.168.1.1</code> → вставить (правый клик) → Enter.</p>
+<pre>root@OpenWrt:~# <span style="color:#9bd06d"># vpnhub: WireGuard для cudy1 — вставьте в SSH-сессию роутера</span>
+root@OpenWrt:~# uci set network.vpnhub=interface
+root@OpenWrt:~# uci set network.vpnhub.proto='wireguard'
+…  (весь скрипт целиком)
+root@OpenWrt:~# /etc/init.d/network restart</pre>
+
+<h3>Или вручную в веб-интерфейсе (LuCI)</h3>
+<p><b>(а)</b> Network → Interfaces → <b>Add new interface…</b></p>
+<div class="screen">
+  <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">http://192.168.1.1/cgi-bin/luci/admin/network/network</span></div>
+  <div class="main">
+    <div class="title">Add new interface</div>
+    <div class="row"><span class="lbl">Name</span><span class="val hl">vpnhub</span><span class="n">1</span></div>
+    <div class="row"><span class="lbl">Protocol</span><span class="val hl sel">WireGuard VPN</span><span class="n">2</span></div>
+    <div class="row"><span class="lbl"></span><span class="btnm">Create interface</span></div>
+  </div>
+</div>
+<p><b>(б)</b> Вкладка <b>General Settings</b> → кнопка <b>Load configuration…</b> → вставить содержимое <code>cudy1.conf</code> → Import.</p>
+<div class="screen">
+  <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">Interfaces » vpnhub — General Settings</span></div>
+  <div class="main">
+    <div class="row"><span class="lbl">Private Key</span><span class="val hl">PrivateKey из cudy1.conf</span><span class="n">3</span></div>
+    <div class="row"><span class="lbl">Listen Port</span><span class="val">(пусто)</span></div>
+    <div class="row"><span class="lbl">IP Addresses</span><span class="val hl">10.9.0.2/24  ← Address</span><span class="n">4</span></div>
+    <div class="row"><span class="lbl"></span><span class="btnm g hl">Load configuration…</span><span class="n">5</span></div>
+  </div>
+</div>
+<p><b>(в)</b> Вкладка <b>Peers</b> → Edit:</p>
+<div class="screen">
+  <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">Interfaces » vpnhub — Peers</span></div>
+  <div class="main">
+    <div class="row"><span class="lbl">Public Key</span><span class="val hl">PublicKey из [Peer]</span><span class="n">6</span></div>
+    <div class="row"><span class="lbl">Preshared Key</span><span class="val hl">PresharedKey</span><span class="n">7</span></div>
+    <div class="row"><span class="lbl">Allowed IPs</span><span class="val hl">10.8.0.0/24  10.9.0.0/24  10.10.0.0/24 …</span><span class="n">8</span></div>
+    <div class="row"><span class="lbl">Route Allowed IPs</span><span class="tog on hl"></span><span class="n">9</span></div>
+    <div class="row"><span class="lbl">Endpoint Host / Port</span><span class="val hl">203.0.113.10   :   51820</span><span class="n">10</span></div>
+    <div class="row"><span class="lbl">Persistent Keep Alive</span><span class="val hl">25</span><span class="n">11</span></div>
+  </div>
+</div>
+<p><b>(г)</b> Вкладка <b>Firewall Settings</b> → «Create / Assign firewall-zone»: <code>vpn</code>. Затем Network → Firewall → зона <b>vpn</b>: Input / Output / Forward = <b>accept</b>, Allow forward to <b>lan</b>; у зоны lan — Allow forward to <b>vpn</b>. <b>Save &amp; Apply</b>.</p>
+<table class="legend">
+  <tr><td><span class="n">3</span></td><td>Private Key</td><td>строка <code>PrivateKey</code> из <code>[Interface]</code></td></tr>
+  <tr><td><span class="n">4</span></td><td>IP Addresses</td><td>строка <code>Address</code></td></tr>
+  <tr><td><span class="n">6–7</span></td><td>Public / Preshared Key</td><td><code>PublicKey</code> и <code>PresharedKey</code> из <code>[Peer]</code></td></tr>
+  <tr><td><span class="n">8</span></td><td>Allowed IPs</td><td>все подсети из строки <code>AllowedIPs</code> (по одной)</td></tr>
+  <tr><td><span class="n">9</span></td><td>Route Allowed IPs</td><td><b>Включить</b></td></tr>
+  <tr><td><span class="n">10</span></td><td>Endpoint</td><td>из строки <code>Endpoint</code>: IP сервера и порт 51820</td></tr>
+  <tr><td><span class="n">11</span></td><td>Keep Alive</td><td><code>25</code> — обязательно для 4G</td></tr>
+</table>
+
+<!-- ============================== STEP 4 ============================== -->
+<h2 class="pb">Шаг 4. Компьютер: WireGuard</h2>
+<p>В панели vpnhub создайте клиента: <b>Добавить</b> → имя <code>laptop</code>, протокол <b>WireGuard</b>, тип <b>Клиент</b> → <b>Создать</b> → <b>Скачать laptop.conf</b>. <b>Важно:</b> если клиент создан раньше роутера — скачайте конфиг заново.</p>
+<div class="grid2">
+<div class="screen">
+  <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">WireGuard</span></div>
+  <div class="main">
+    <div class="row"><span class="btnm g hl">Import tunnel(s) from file</span><span class="n">1</span></div>
+    <div class="row"><span class="file">📄 laptop.conf</span></div>
+    <div class="row"><span class="btnm hl">Activate</span><span class="n">2</span></div>
+  </div>
+</div>
+<div class="screen">
+  <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">WireGuard — laptop</span></div>
+  <div class="main">
+    <div class="row"><span class="lbl">Status</span><span class="val">🟢 Active</span></div>
+    <div class="row"><span class="lbl">Allowed IPs</span><span class="val hl">… 192.168.1.0/24</span><span class="n">3</span></div>
+    <div class="row"><span class="lbl">Latest handshake</span><span class="val hl">5 seconds ago</span><span class="n">4</span></div>
+  </div>
+</div>
+</div>
+<table class="legend">
+  <tr><td><span class="n">1</span></td><td>Import</td><td>Выбрать скачанный <code>laptop.conf</code>.</td></tr>
+  <tr><td><span class="n">2</span></td><td>Activate</td><td>Подключить.</td></tr>
+  <tr><td><span class="n">3</span></td><td>Allowed IPs</td><td>Должна быть сеть роутера (<code>192.168.1.0/24</code> или <code>192.168.1.10/32</code>). Нет — скачайте конфиг заново.</td></tr>
+  <tr><td><span class="n">4</span></td><td>Handshake</td><td>Есть время — VPN работает.</td></tr>
+</table>
+<p class="note">Телефон: приложение WireGuard → «+» → «Сканировать QR-код» → QR со страницы клиента в панели.</p>
+
+<!-- ============================== STEP 5 ============================== -->
+<h2>Шаг 5. Проверка</h2>
+<ol>
+  <li>Панель vpnhub: у <code>cudy1</code> и <code>laptop</code> — <b>● online</b>.</li>
+  <li>На ПК (PowerShell):
+<pre>ping 192.168.1.1      # роутер Cudy  (не для режима «одно устройство»)
+ping 192.168.1.10     # камера</pre></li>
+  <li>Браузер: <code>http://192.168.1.1</code> — роутер; <code>http://192.168.1.10</code> — камера. Видео в VLC: <code>rtsp://admin:ПАРОЛЬ@192.168.1.10:554/…</code></li>
+</ol>
+
+<h2>Если не работает</h2>
+<table class="legend">
+  <tr><td>?</td><td>Cudy не Connected / нет online</td><td>Порт открыт у хостера (OpenVPN 1194/udp, WireGuard 51820/udp)? Есть ли интернет у роутера (SIM)? Правильный файл загружен?</td></tr>
+  <tr><td>?</td><td>Всё online, ping не идёт</td><td>Переподключите WireGuard на ПК (или скачайте конфиг заново). Стоковый firewall Cudy может не пускать VPN в LAN — тогда нужен OpenWrt.</td></tr>
+  <tr><td>?</td><td>Дома тоже 192.168.1.x</td><td>Пересоздайте роутер в режиме «Одно устройство» с IP камеры.</td></tr>
+  <tr><td>?</td><td>Роутер отвечает, камера нет</td><td>У камеры шлюз должен быть <code>192.168.1.1</code>; проверьте её IP.</td></tr>
+</table>
+
+</body>
+</html>

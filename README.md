@@ -22,6 +22,7 @@
 - **Мастер «＋ Роутер Cudy»** (LT300/LT400/LT500): выбор стоковой прошивки (OpenVPN)
   или OpenWrt (WireGuard), доступ ко всей сети или к одному устройству без смены его IP,
   пошаговая инструкция с вашими данными и готовый UCI-скрипт для OpenWrt.
+- 📄 Иллюстрированная инструкция Cudy LT300: [docs/Cudy-LT300-vpnhub.pdf](docs/Cudy-LT300-vpnhub.pdf)
 - **Раздел «Инструкции»**: для каждого роутера — пошаговая настройка с вашими данными
   для Cudy, Teltonika, Keenetic, MikroTik и OpenWrt, готовые скрипты для MikroTik
   (WireGuard / L2TP / PPTP) и OpenWrt (WireGuard), таблица «какой протокол выбрать».
