@@ -233,6 +233,16 @@ def user_port(st, u):
     return None
 
 
+def tunnel_net(st, u):
+    """Подсеть туннеля между сервером и этим пользователем (для полей «удалённая подсеть»)."""
+    if u.get("nat"):
+        if u["proto"] == "openvpn":
+            return str(_pool_net(st, "ovpn_pool", u["nat_id"], 29))
+        if u["proto"] == "wireguard":
+            return str(_pool_net(st, "wg_pool", u["nat_id"], 30))
+    return st["settings"]["nets"][u["proto"]]
+
+
 def alloc_nat_id(st):
     taken = {u.get("nat_id") for u in nat_users(st)}
     for n in range(1, 255):

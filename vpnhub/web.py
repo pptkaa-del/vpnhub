@@ -215,7 +215,7 @@ def guide(name, model):
     return render_template("router_guide.html", st=st, s=st["settings"], u=u, model=model,
                            model_title=GUIDE_MODELS[model][0], script=script,
                            lan_ip=core.router_lan_ip(u), online=core.online(st).get(name),
-                           port=core.user_port(st, u),
+                           port=core.user_port(st, u), tunnel_net=core.tunnel_net(st, u),
                            wg_addr=core.wg_address(st, u) if u["proto"] == "wireguard" else None)
 
 

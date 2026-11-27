@@ -93,3 +93,24 @@ summary { cursor: pointer; color: var(--accent); }
 .btnrow { display: flex; flex-wrap: wrap; gap: 8px; }
 .models { margin: 10px 0 0; font-size: 14px; }
 .tag.nat { background: var(--okbg); color: var(--ok); }
+/* схема окна роутера в инструкциях */
+.mock { max-width: 640px; border: 1px solid var(--line); border-radius: 6px; margin: 10px 0; background: #f7f8fa; color: #222; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+.mock-title { padding: 10px 16px; font-size: 16px; border-bottom: 1px solid #e3e6ea; display: flex; justify-content: space-between; }
+.mock-title span { color: #aaa; }
+.mock-body { padding: 10px 16px 16px; }
+.mrow { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+.ml { width: 42%; text-align: right; font-weight: 600; font-size: 13px; color: #333; }
+.mv { flex: 1; max-width: 270px; border: 1px solid #c9ced6; border-radius: 3px; padding: 6px 10px; background: #fff; font-size: 13px; min-height: 32px; }
+.mv.sel::after { content: " ⌄"; float: right; color: #555; }
+.mv.file { background: #e9edf2; color: #555; }
+.mv.plain { border: none; background: none; color: #666; }
+.mbtn { background: #1fa3e0; color: #fff; border-radius: 3px; padding: 6px 14px; font-size: 13px; }
+.mbtn.primary { flex: 1; max-width: 270px; text-align: center; }
+.mtog { width: 38px; height: 22px; border-radius: 11px; border: 2px solid #1fa3e0; position: relative; background: #fff; }
+.mtog::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #1fa3e0; box-sizing: border-box; }
+.mtog.on { background: #1fa3e0; }
+.mtog.on::after { left: 18px; background: #fff; }
+.msec { font-size: 17px; color: #444; margin: 18px 0 6px; }
+.hl { outline: 2px solid #e11d48; outline-offset: 2px; }
+.mn { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: #e11d48; color: #fff; font-size: 12px; font-weight: 700; flex: none; }
+table.legend td:first-child { width: 34px; }

@@ -73,7 +73,7 @@
 </div>
 
 <div class="box"><b>Какой вариант ваш?</b>
-<b style="display:inline">Вариант A</b> — стоковая прошивка Cudy, в меню есть <i>VPN → OpenVPN Client</i> → протокол OpenVPN → <b style="display:inline">шаг 3A</b>.<br>
+<b style="display:inline">Вариант A</b> — стоковая прошивка Cudy, в меню есть <i>VPN → VPN-клиент</i> → протокол OpenVPN → <b style="display:inline">шаг 3A</b>.<br>
 <b style="display:inline">Вариант B</b> — на Cudy установлен OpenWrt → протокол WireGuard → <b style="display:inline">шаг 3B</b>.<br>
 Шаги 1, 2, 4 и 5 — общие для обоих вариантов.</div>
 
@@ -104,9 +104,9 @@
 <h2>Шаг 2. LAN-адрес роутера Cudy</h2>
 <p>Адрес роутера должен совпадать с подсетью из шага 1 и со <b>шлюзом камеры</b>. Если камера настроена на шлюз <code>192.168.1.1</code> — у роутера должен быть именно этот адрес.</p>
 <div class="screen">
-  <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">http://192.168.10.1  (стоковый адрес Cudy)</span></div>
+  <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">https://192.168.1.1  →  Сеть → LAN</span></div>
   <div class="app">
-    <div class="side"><div>Status</div><div>Internet</div><div>Wireless</div><div class="on">Advanced Settings</div><div class="sub2 on">LAN</div><div class="sub2">DHCP Server</div><div>VPN</div><div>System</div></div>
+    <div class="side"><div>Состояние</div><div>Интернет</div><div>Wi-Fi</div><div class="on">Сеть</div><div class="sub2 on">LAN</div><div class="sub2">DHCP-сервер</div><div>VPN</div><div>Система</div></div>
     <div class="main">
       <div class="title">LAN</div>
       <div class="row"><span class="lbl">IP Address</span><span class="val hl">192.168.1.1</span><span class="n">1</span></div>
@@ -122,36 +122,35 @@
 </table>
 
 <!-- ============================== STEP 3A ============================== -->
-<h2 class="pb">Шаг 3A. Стоковая прошивка: OpenVPN-клиент</h2>
-<p>В панели vpnhub на странице роутера нажмите <b>Скачать cudy1.ovpn</b>.</p>
-<div class="screen">
-  <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">http://192.168.1.1  →  VPN → OpenVPN Client</span></div>
-  <div class="app">
-    <div class="side"><div>Status</div><div>Internet</div><div>Wireless</div><div>Advanced Settings</div><div class="on">VPN</div><div class="sub2 on">OpenVPN Client</div><div>System</div></div>
-    <div class="main">
-      <div class="title">OpenVPN Client</div>
-      <div class="row"><span class="lbl">Enable</span><span class="tog on hl"></span><span class="n">1</span></div>
-      <div class="row"><span class="lbl">Configuration file</span><span class="file">📄 cudy1.ovpn</span><span class="btnm g hl">Browse / Upload</span><span class="n">2</span></div>
-      <div class="row"><span class="lbl">Username</span><span class="val hl"></span><span class="n">3</span></div>
-      <div class="row"><span class="lbl">Password</span><span class="val hl"></span><span class="n">3</span></div>
-      <div class="row"><span class="lbl">Default Gateway / All traffic</span><span class="tog hl"></span><span class="n">4</span></div>
-      <div class="row"><span class="lbl">NAT / Masquerade</span><span class="tog hl"></span><span class="n">5</span></div>
-      <div class="row"><span class="lbl">Allow LAN / Remote access</span><span class="tog on hl"></span><span class="n">6</span></div>
-      <div class="row"><span class="lbl"></span><span class="btnm hl">Save &amp; Apply</span><span class="n">7</span></div>
-      <div class="row"><span class="lbl">Status</span><span class="val">Connected</span></div>
-    </div>
+<h2 class="pb">Шаг 3A. Стоковая прошивка Cudy: VPN-клиент (OpenVPN)</h2>
+<p>В панели vpnhub на странице роутера нажмите <b>Скачать cudy1.ovpn</b>. В Cudy (<code>https://192.168.1.1</code>): меню слева <b>VPN</b> → <b>VPN-клиент</b> → зелёная кнопка <b>«＋ Добавить»</b>. Откроется окно:</p>
+<div class="screen" style="max-width:150mm">
+  <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">https://192.168.1.1/cgi-bin/luci/admin/setup  →  VPN-клиент</span></div>
+  <div class="main">
+    <div class="title">VPN-клиент</div>
+    <div class="row"><span class="lbl"><b>Описание</b></span><span class="val hl">cudy1</span><span class="n">1</span></div>
+    <div class="row"><span class="lbl"><b>Протокол</b></span><span class="val hl sel">OpenVPN</span><span class="n">2</span></div>
+    <div class="row"><span class="lbl"><b>Правило по умолчанию</b></span><span class="val sel">Разрешить все устройства</span><span class="n">3</span></div>
+    <div class="row"><span class="lbl"><b>Узел—узел</b></span><span class="tog on hl"></span><span class="n">4</span></div>
+    <div class="row"><span class="lbl"><b>Политика VPN</b></span><span class="val hl sel">Отключить</span><span class="n">5</span></div>
+    <div class="row" style="margin-top:10px"><span class="lbl" style="font-size:10.5pt">OpenVPN</span></div>
+    <div class="row"><span class="lbl"><b>Файл настроек OpenVPN</b></span><span class="file">📄 cudy1.ovpn</span><span class="btnm hl">Обзор…</span><span class="n">6</span></div>
+    <div class="row"><span class="lbl"><b>Текущий файл настроек</b></span><span>cudy1.ovpn</span></div>
+    <div class="row" style="margin-top:10px"><span class="lbl" style="font-size:10.5pt">Ручная настройка</span></div>
+    <div class="row"><span class="lbl"><b>Сервер</b></span><span style="color:#8a94a0">IP сервера — подставится из файла</span></div>
+    <div class="row"><span class="lbl"></span><span class="btnm hl">Сохранить и применить</span><span class="n">7</span></div>
   </div>
 </div>
 <table class="legend">
-  <tr><td><span class="n">1</span></td><td>Enable</td><td>Включить.</td></tr>
-  <tr><td><span class="n">2</span></td><td>Configuration file</td><td>Загрузить файл <code>cudy1.ovpn</code> из панели vpnhub.</td></tr>
-  <tr><td><span class="n">3</span></td><td>Username / Password</td><td><b>Оставить пустыми</b> — подключение по сертификату внутри файла.</td></tr>
-  <tr><td><span class="n">4</span></td><td>Default Gateway</td><td><b>Выключить</b>, иначе весь интернет роутера пойдёт через сервер.</td></tr>
-  <tr><td><span class="n">5</span></td><td>NAT / Masquerade</td><td><b>Выключить</b> (если такой пункт есть).</td></tr>
-  <tr><td><span class="n">6</span></td><td>LAN / Remote access</td><td><b>Включить</b> (если есть) — разрешает доступ из VPN к устройствам.</td></tr>
-  <tr><td><span class="n">7</span></td><td>Сохранить</td><td>Через 10–30 с статус <b>Connected</b>, в панели vpnhub — <b>● online</b>.</td></tr>
+  <tr><td><span class="n">1</span></td><td>Описание</td><td>Любое имя латиницей, например <code>cudy1</code> или <code>magadan_01</code>.</td></tr>
+  <tr><td><span class="n">2</span></td><td>Протокол</td><td><b>OpenVPN</b>.</td></tr>
+  <tr><td><span class="n">3</span></td><td>Правило по умолчанию</td><td>Оставить <b>«Разрешить все устройства»</b>.</td></tr>
+  <tr><td><span class="n">4</span></td><td>Узел—узел</td><td><b>Включить!</b> Режим site-to-site — разрешает доступ из VPN к устройствам за роутером (камере). Если выключен, роутер подключится, но камера будет недоступна. Если появятся поля удалённой подсети — впишите подсеть туннеля, указанную в панели на странице «Инструкция → Cudy».</td></tr>
+  <tr><td><span class="n">5</span></td><td>Политика VPN</td><td><b>«Отключить»</b> — интернет роутера и камеры идёт напрямую через 4G, а не через сервер.</td></tr>
+  <tr><td><span class="n">6</span></td><td>Файл настроек</td><td><b>Обзор…</b> → <code>cudy1.ovpn</code> из панели vpnhub. «Текущий файл настроек» покажет его имя. Поле «Сервер» заполнится само — не трогайте.</td></tr>
+  <tr><td><span class="n">7</span></td><td>Сохранить и применить</td><td>Через 10–30 с в списке VPN-клиентов — статус подключения, в панели vpnhub — <b>● online</b>.</td></tr>
 </table>
-<div class="box warn"><b>Файл не принимается?</b>В панели vpnhub нажмите «Файлы по отдельности (.tar.gz)» и загрузите по полям: CA → <code>ca.crt</code>, Certificate → <code>cudy1.crt</code>, Key → <code>cudy1.key</code>, TLS Auth → <code>ta.key</code>, Key direction → <b>1</b>, Protocol UDP, Port 1194, Cipher AES-256-CBC, Compression — нет.</div>
+<div class="box warn"><b>Камера не открывается, хотя роутер online?</b>Проверьте, что <b>«Узел—узел»</b> включён (значок ✎ у подключения → переключатель → «Сохранить и применить»). Если роутер создан в NAT-режиме, обращайтесь к камере по адресу <code>10.100.N.10</code> со страницы роутера в панели, а не <code>192.168.1.10</code>.</div>
 
 <!-- ============================== STEP 3B ============================== -->
 <h2 class="pb">Шаг 3B. OpenWrt на Cudy: WireGuard</h2>

@@ -55,7 +55,7 @@
     <p>Задайте роутеру IP <code>{{ lan_ip }}</code>, маска <code>{{ u.lan|netmask }}</code>:</p>
   {% endif %}
   <p class="muted">
-    {% if model == 'cudy' %}Стоковая прошивка: <b>Advanced Settings → LAN</b>; OpenWrt: <b>Network → Interfaces → lan → Edit</b>.
+    {% if model == 'cudy' %}Стоковая прошивка: меню слева <b>Сеть → LAN</b> (роутер открывается по <code>https://192.168.1.1</code>); OpenWrt: <b>Network → Interfaces → lan → Edit</b>.
     {% elif model == 'teltonika' %}<b>Network → LAN</b> (RutOS 7) или <b>Network → Interfaces → LAN → Edit</b>.
     {% elif model == 'keenetic' %}<b>Мои сети и Wi-Fi → Домашняя сеть → Параметры IP</b>.
     {% elif model == 'mikrotik' %}<b>IP → Addresses</b> (адрес на bridge) и <b>IP → Pool / DHCP Server → Networks</b>.
@@ -72,10 +72,38 @@
   {% if u.proto == 'openvpn' %}
   <ol>
     <li>Скачайте конфиг: {{ dl('ovpn', u.name ~ '.ovpn') }}</li>
-    <li><b>VPN → OpenVPN Client</b> (или VPN → VPN Client → OpenVPN): Enable — вкл., загрузите файл, Username / Password — <b>пусто</b>.</li>
-    <li>Если есть: «Default Gateway / Route all traffic» — <b>выкл.</b>, «NAT / Masquerade» — <b>выкл.</b>, «Allow LAN access / Remote access» — <b>вкл.</b></li>
-    <li><b>Save / Apply</b> → статус <b>Connected</b>.</li>
+    <li>В веб-интерфейсе Cudy слева <b>VPN</b> → вкладка <b>VPN-клиент</b> → зелёная кнопка <b>«＋ Добавить»</b> (или значок ✎ у существующего подключения).</li>
+    <li>Заполните окно «VPN-клиент» как на схеме:</li>
   </ol>
+
+  <div class="mock">
+    <div class="mock-title">VPN-клиент <span>×</span></div>
+    <div class="mock-body">
+      <div class="mrow"><span class="ml">Описание</span><span class="mv hl">{{ u.name }}</span><span class="mn">1</span></div>
+      <div class="mrow"><span class="ml">Протокол</span><span class="mv sel hl">OpenVPN</span><span class="mn">2</span></div>
+      <div class="mrow"><span class="ml">Правило по умолчанию</span><span class="mv sel">Разрешить все устройства</span><span class="mn">3</span></div>
+      <div class="mrow"><span class="ml">Узел—узел</span><span class="mtog on hl"></span><span class="mn">4</span></div>
+      <div class="mrow"><span class="ml">Политика VPN</span><span class="mv sel hl">Отключить</span><span class="mn">5</span></div>
+      <div class="msec">OpenVPN</div>
+      <div class="mrow"><span class="ml">Файл настроек OpenVPN</span><span class="mv file">{{ u.name }}.ovpn</span><span class="mbtn hl">Обзор…</span><span class="mn">6</span></div>
+      <div class="mrow"><span class="ml">Текущий файл настроек</span><span class="mv plain">{{ u.name }}.ovpn</span></div>
+      <div class="msec">Ручная настройка</div>
+      <div class="mrow"><span class="ml">Сервер</span><span class="mv plain">{{ s.endpoint }} (подставится из файла)</span></div>
+      <div class="mrow"><span class="ml"></span><span class="mbtn primary hl">Сохранить и применить</span><span class="mn">7</span></div>
+    </div>
+  </div>
+
+  <div class="tablewrap"><table class="legend">
+    <tr><td><span class="mn">1</span></td><td><b>Описание</b></td><td>Любое имя латиницей, например <code>{{ u.name }}</code>.</td></tr>
+    <tr><td><span class="mn">2</span></td><td><b>Протокол</b></td><td><b>OpenVPN</b>.</td></tr>
+    <tr><td><span class="mn">3</span></td><td><b>Правило по умолчанию</b></td><td>Оставьте <b>«Разрешить все устройства»</b>.</td></tr>
+    <tr><td><span class="mn">4</span></td><td><b>Узел—узел</b></td><td><b>Включить.</b> Это режим site-to-site: он разрешает доступ из VPN к устройствам за роутером (камере). Если выключен — роутер подключится, но камера через VPN будет недоступна.
+      <br><span class="muted small">Если после включения появятся поля удалённой подсети — укажите <code>{{ tunnel_net }}</code>{% if not u.nat %} (и подсеть вашего клиента, например <code>{{ s.nets.wireguard }}</code>){% endif %}.</span></td></tr>
+    <tr><td><span class="mn">5</span></td><td><b>Политика VPN</b></td><td><b>«Отключить»</b> — интернет роутера и устройств идёт напрямую через 4G, а не через сервер.</td></tr>
+    <tr><td><span class="mn">6</span></td><td><b>Файл настроек OpenVPN</b></td><td><b>Обзор…</b> → выберите скачанный <code>{{ u.name }}.ovpn</code>. Строка «Текущий файл настроек» покажет его имя. Поле «Сервер» в «Ручной настройке» заполнится из файла — его не трогайте.</td></tr>
+    <tr><td><span class="mn">7</span></td><td><b>Сохранить и применить</b></td><td>Через 10–30 секунд в списке VPN-клиентов статус станет «Подключено», а здесь — <span class="on">● online</span> (обновите страницу).</td></tr>
+  </table></div>
+  <p class="muted small">Схема повторяет окно «VPN-клиент» стоковой прошивки Cudy LT300 v3 (2.4.x). В других версиях поля могут называться немного иначе.{% if u.nat %} Порт <code>{{ port }}</code> уже прописан в файле — откройте его у хостера.{% endif %}</p>
   <details><summary>Файл не принимается — сертификаты по отдельности</summary>
     <p>{{ dl('bundle', u.name ~ '.tar.gz', false) }}</p>
     <p>CA → <code>ca.crt</code>, Certificate → <code>{{ u.name }}.crt</code>, Key → <code>{{ u.name }}.key</code>, TLS Auth → <code>ta.key</code>, key direction <b>1</b>, {{ s.openvpn.proto|upper }} {{ port }}, AES-256-CBC, без сжатия.</p>
@@ -190,7 +218,7 @@ uci commit openvpn
   <h2>Не работает?</h2>
   <div class="tablewrap"><table>
     <tr><td>Нет online</td><td>Открыт ли у хостера порт {% if u.proto == 'openvpn' %}{{ port }}/{{ s.openvpn.proto }}{% elif u.proto == 'wireguard' %}{{ port }}/udp{% elif u.proto == 'l2tp' %}500, 4500/udp{% else %}1723/tcp и GRE{% endif %}; есть ли у роутера интернет; логи сервера: <code>journalctl -u {{ ('openvpn-server@vr%d' % u.nat_id if u.proto == 'openvpn' else 'wg-quick@wgr%d' % u.nat_id) if u.nat and u.proto in ('openvpn','wireguard') else {'openvpn':'openvpn-server@server','wireguard':'wg-quick@wg0','l2tp':'xl2tpd','pptp':'pptpd'}[u.proto] }} -f</code></td></tr>
-    <tr><td>Online, ping не проходит</td><td>Переподключите VPN на ПК; firewall роутера должен пропускать VPN → LAN; VPN не должен быть шлюзом по умолчанию на роутере</td></tr>
+    <tr><td>Online, ping не проходит</td><td>{% if model == 'cudy' and u.proto == 'openvpn' %}Проверьте, что у VPN-клиента Cudy включено <b>«Узел—узел»</b>; {% endif %}Переподключите VPN на ПК; firewall роутера должен пропускать VPN → LAN; VPN не должен быть шлюзом по умолчанию на роутере</td></tr>
     <tr><td>Роутер отвечает, устройство нет</td><td>Шлюз устройства = IP роутера; firewall на самом устройстве (Windows блокирует ping из чужих подсетей)</td></tr>
     <tr><td>Совпадают подсети</td><td>Если у вас дома такая же сеть, что у роутера, создайте роутер в режиме «одно устройство» (/32)</td></tr>
   </table></div>
