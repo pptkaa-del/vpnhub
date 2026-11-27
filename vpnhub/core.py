@@ -156,9 +156,14 @@ def get_user(st, name):
 
 
 def router_lans(st, exclude=None):
-    """Подсети роутеров, как их видят клиенты (для NAT-роутеров — виртуальная подсеть)."""
-    return [u.get("vnet") or u["lan"] for u in st["users"]
-            if u["kind"] == "router" and u["name"] != exclude]
+    """Подсети роутеров, как их видят клиенты.
+
+    Обычные роутеры — их LAN. Все NAT-роутеры покрываются одной подсетью пула
+    (10.100.0.0/16): новые NAT-роутеры доступны без перескачивания конфигов клиентов.
+    """
+    nets = [u["lan"] for u in st["users"]
+            if u["kind"] == "router" and not u.get("nat") and u["name"] != exclude]
+    return nets + [nat_cfg(st)["pool"]]
 
 
 # -------------------------------------------------------------- NAT-режим ---
