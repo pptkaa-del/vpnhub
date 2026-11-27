@@ -215,8 +215,10 @@ def alloc_ip(st, proto):
 
 
 # ---------------------------------------------------------------- OpenVPN ---
-def _easyrsa(*args):
+def _easyrsa(*args, extra_env=None):
     env = dict(os.environ, EASYRSA_BATCH="1", EASYRSA_CERT_EXPIRE="3650", EASYRSA_CRL_DAYS="3650")
+    env.pop("EASYRSA_REQ_CN", None)
+    env.update(extra_env or {})
     return run(["./easyrsa", *args], cwd=EASYRSA, env=env)
 
 
@@ -229,11 +231,10 @@ def _ovpn_refresh_crl():
 def setup_openvpn_pki(st):
     shutil.rmtree(EASYRSA, ignore_errors=True)
     shutil.copytree("/usr/share/easy-rsa", EASYRSA)
-    os.environ["EASYRSA_REQ_CN"] = "vpnhub-ca"
     _easyrsa("init-pki")
-    _easyrsa("build-ca", "nopass")
+    # EASYRSA_REQ_CN — только для CA: Easy-RSA 3.1+ запрещает его в build-*-full
+    _easyrsa("build-ca", "nopass", extra_env={"EASYRSA_REQ_CN": "vpnhub-ca"})
     _easyrsa("build-server-full", "server", "nopass")
-    os.environ.pop("EASYRSA_REQ_CN", None)
     os.makedirs(OVPN + "/ccd", exist_ok=True)
     for f in ("pki/ca.crt", "pki/issued/server.crt", "pki/private/server.key"):
         shutil.copy(os.path.join(EASYRSA, f), OVPN)
