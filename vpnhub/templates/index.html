@@ -41,7 +41,7 @@
 
 {% macro name_cell(u) -%}
   <td class="namecell"><a href="{{ url_for('user', name=u.name) }}" class="uname" data-name="{{ u.name }}"
-      title="Клик — открыть, двойной клик — переименовать">{{ u|dn }}</a>{% if u.title %}<small class="muted tech"> {{ u.name }}</small>{% endif %}</td>
+      title="Клик — открыть, двойной клик — переименовать">{{ u|dn }}</a></td>
 {%- endmacro %}
 {% macro status_cell(o) -%}
   <td>{% if o %}<span class="on">● online</span> <small class="muted">{{ o.addr }}</small>{% else %}<span class="muted">offline</span>{% endif %}</td>
