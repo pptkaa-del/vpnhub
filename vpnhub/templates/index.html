@@ -68,7 +68,7 @@
         {{ name_cell(u) }}
         <td><span class="tag {{ u.proto }}">{{ PROTOS[u.proto] }}</span></td>
         <td><code>{{ u.lan }}</code></td>
-        <td>{% if u.nat %}<code>{{ u.vnet }}</code> <span class="tag nat">NAT</span>{% else %}<code>{{ u.lan }}</code>{% endif %}</td>
+        <td>{% if u.nat %}<code>{{ u.vnet }}</code> <span class="tag nat">NAT</span>{% else %}<code>{{ u.lan }}</code>{% endif %}{% for x in u.extra_nets or [] %}<br><code>{{ x }}</code> <span class="tag peer">доп.</span>{% endfor %}</td>
         {{ status_cell(u, o) }}
       </tr>
     {% endfor %}

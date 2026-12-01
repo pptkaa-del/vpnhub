@@ -114,6 +114,22 @@
 
 {% if u.kind == 'router' %}
 <section class="card">
+  <h2>Дополнительные подсети {% if u.extra_nets %}<span class="tag peer">{{ u.extra_nets|length }}</span>{% endif %}</h2>
+  <p>Сети за этим роутером, кроме его LAN: например сеть модемов <code>10.178.0.0/16</code>.
+    Сервер направит их в туннель этого роутера <b>без подмены адресов</b> (обращайтесь по реальным IP), и они появятся в конфигах компьютеров.</p>
+  <form method="post" action="{{ url_for('set_extra', name=u.name) }}" class="grid" data-busy="Сохраняю…">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label style="grid-column: span 2">Подсети через запятую <input name="nets" value="{{ (u.extra_nets or [])|join(', ') }}" placeholder="10.178.0.0/16, 172.20.5.0/24"></label>
+    <button class="primary">Сохранить</button>
+  </form>
+  <p class="muted small">Подсети не должны пересекаться с VPN-сетями, NAT-пулом <code>10.100–10.102.x.x</code> и сетями других роутеров.
+    WireGuard-компьютерам после изменения скачайте конфиг заново, OpenVPN — переподключитесь.
+    На самом роутере firewall должен пропускать трафик из VPN в эти сети{% if u.nat %}; адрес источника будет адресом сервера в туннеле{% endif %}.</p>
+</section>
+{% endif %}
+
+{% if u.kind == 'router' %}
+<section class="card">
   <h2>Настройка роутера</h2>
   <p class="muted small">Пошаговая инструкция с вашими данными — выберите модель роутера:</p>
   <p class="btnrow">

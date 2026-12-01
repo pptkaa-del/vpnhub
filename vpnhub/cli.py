@@ -156,6 +156,10 @@ def main(argv=None):
 
     sp.add_parser("panel-public", help="снова открыть веб-панель из интернета").set_defaults(
         fn=lambda a: (core.update_settings(panel_vpn_only=False), print("Панель доступна из интернета")))
+    p = sp.add_parser("extra", help="доп. подсети роутера (без аргументов-подсетей — очистить)")
+    p.add_argument("name")
+    p.add_argument("nets", nargs="*", metavar="CIDR", help="например 10.178.0.0/16")
+    p.set_defaults(fn=lambda a: print("Доп. подсети %s: %s" % (a.name, ", ".join(core.set_extra_nets(a.name, a.nets)) or "нет")))
     sp.add_parser("status", help="состояние служб").set_defaults(fn=cmd_status)
     # служебная: вызывается OpenVPN (up) и wg-quick (PostUp) туннелей NAT-роутеров
     p = sp.add_parser("nat-up", help=argparse.SUPPRESS)

@@ -1,6 +1,7 @@
 """vpnhub — веб-панель (Flask). Слушает 127.0.0.1:8001, снаружи — nginx с TLS."""
 import functools
 import hmac
+import re
 import secrets
 import subprocess
 import time
@@ -220,6 +221,18 @@ def guide(name, model):
                            lan_ip=core.router_lan_ip(u), online=core.online(st).get(name),
                            port=core.user_port(st, u), tunnel_net=core.tunnel_net(st, u),
                            wg_addr=core.wg_address(st, u) if u["proto"] == "wireguard" else None)
+
+
+@app.route("/users/<name>/extra", methods=["POST"])
+@login_required
+def set_extra(name):
+    raw = re.sub(r"[;\s]+", ",", request.form.get("nets", ""))
+    try:
+        nets = core.set_extra_nets(name, [x for x in raw.split(",") if x.strip()])
+        flash("Доп. подсети: %s" % (", ".join(nets) or "нет"), "ok")
+    except core.VpnError as e:
+        flash(str(e), "error")
+    return redirect(url_for("user", name=name))
 
 
 @app.route("/users/<name>/peer", methods=["POST"])
